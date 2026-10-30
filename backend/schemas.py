@@ -43,6 +43,8 @@ class GoalBase(BaseModel):
     amount: float
     period: str = "month"
     user: str = "Shared"
+    next_amount: Optional[float] = None
+    effective_month: Optional[str] = None
 
 class GoalCreate(GoalBase):
     pass
@@ -121,3 +123,15 @@ class SavingsAccount(SavingsAccountBase):
     class Config:
         orm_mode = True
         from_attributes = True
+
+class BulkImportRequest(BaseModel):
+    mode: str = "append"  # "append" or "overwrite"
+    transactions: List[TransactionCreate]
+
+class BackupRestoreRequest(BaseModel):
+    transactions: Optional[List[TransactionCreate]] = None
+    goals: Optional[List[GoalCreate]] = None
+    recurrings: Optional[List[RecurringCreate]] = None
+    assets: Optional[List[AssetCreate]] = None
+    savings: Optional[List[SavingCreate]] = None
+    savings_accounts: Optional[List[SavingsAccountCreate]] = None

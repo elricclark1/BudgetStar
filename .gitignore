@@ -22,6 +22,7 @@ data/
 # Environment files
 .env
 .env.local
+docker-compose.override.yml
 
 # Log files
 *.log

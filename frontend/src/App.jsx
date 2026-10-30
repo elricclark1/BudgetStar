@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   MantineProvider,
   createTheme,
@@ -35,10 +35,11 @@ import {
   ThemeIcon,
   Code,
   Accordion,
-  Alert
+  Alert,
+  Pagination
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useDebouncedValue } from '@mantine/hooks'
 import { 
   IconPlus, 
   IconDashboard, 
@@ -237,6 +238,11 @@ export default function App() {
   const [editingId, setEditingId] = useState(null);
   const [selectedUser, setSelectedUser] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery] = useDebouncedValue(searchQuery, 250);
+  const [activePage, setActivePage] = useState(1);
+  const PAGE_SIZE = 50;
+  const previousPeriodRef = useRef(null);
+  const lastClickRef = useRef({ key: null, time: 0 });
   const [isUpdating, setIsUpdating] = useState(false);
   const [demoNotice, setDemoNotice] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -399,19 +405,39 @@ export default function App() {
   const [plannerTithing, setPlannerTithing] = useState('');
 
   // Filters state
-  const [period, setPeriod] = useState('All Time');
+  const [period, setPeriod] = useState('Last 12 Months (incl. current month)');
   const [startDate, setStartDate] = useState(null);
   const [endDate, setEndDate] = useState(null);
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [selectedMethods, setSelectedMethods] = useState([]);
 
+  const clearMonthFilter = () => {
+    if (previousPeriodRef.current) {
+      setPeriod(previousPeriodRef.current.period);
+      setStartDate(previousPeriodRef.current.startDate);
+      setEndDate(previousPeriodRef.current.endDate);
+      previousPeriodRef.current = null;
+    } else {
+      setPeriod('Last 12 Months (incl. current month)');
+      setStartDate(null);
+      setEndDate(null);
+    }
+  };
+
   const PERIOD_OPTIONS = [
-    'All Time', 
-    'Custom Range',
-    'This Month', 'Last Month',
-    'Last 1 Month', 'Last 3 Months', 'Last 6 Months', 'Last 12 Months',
-    'This Quarter', 'Last Quarter',
-    'This Year'
+    'Last 12 Months (incl. current month)',
+    'Last 12 Months (completed)',
+    'Last 6 Months (incl. current month)',
+    'Last 6 Months (completed)',
+    'Last 3 Months (incl. current month)',
+    'Last 3 Months (completed)',
+    'This Month (in progress)',
+    'Last Month (completed)',
+    'This Quarter (in progress)',
+    'Last Quarter (completed)',
+    'This Year (YTD, incl. current month)',
+    'All Time',
+    'Custom Range'
   ];
 
   const getFilteredTransactions = (baseTransactions, periodStr, arg1 = null, arg2 = null) => {
@@ -423,21 +449,54 @@ export default function App() {
       start = dayjs(arg1).startOf('day');
       if (arg2) end = dayjs(arg2).endOf('day');
     }
-    else if (periodStr === 'Last 1 Month') start = now.subtract(1, 'month').startOf('month');
-    else if (periodStr === 'Last 3 Months') start = now.subtract(3, 'month').startOf('month');
-    else if (periodStr === 'Last 6 Months') start = now.subtract(6, 'month').startOf('month');
-    else if (periodStr === 'Last 12 Months') start = now.subtract(12, 'month').startOf('month');
-    else if (periodStr === 'This Month') start = now.startOf('month');
-    else if (periodStr === 'Last Month') {
+    else if (periodStr === 'Last 12 Months (incl. current month)' || periodStr === 'Last 12 Months') {
+      start = now.subtract(12, 'month').startOf('month');
+      end = now.endOf('month');
+    }
+    else if (periodStr === 'Last 12 Months (completed)') {
+      start = now.subtract(12, 'month').startOf('month');
+      end = now.subtract(1, 'month').endOf('month');
+    }
+    else if (periodStr === 'Last 6 Months (incl. current month)' || periodStr === 'Last 6 Months') {
+      start = now.subtract(6, 'month').startOf('month');
+      end = now.endOf('month');
+    }
+    else if (periodStr === 'Last 6 Months (completed)') {
+      start = now.subtract(6, 'month').startOf('month');
+      end = now.subtract(1, 'month').endOf('month');
+    }
+    else if (periodStr === 'Last 3 Months (incl. current month)' || periodStr === 'Last 3 Months') {
+      start = now.subtract(3, 'month').startOf('month');
+      end = now.endOf('month');
+    }
+    else if (periodStr === 'Last 3 Months (completed)') {
+      start = now.subtract(3, 'month').startOf('month');
+      end = now.subtract(1, 'month').endOf('month');
+    }
+    else if (periodStr === 'This Month (in progress)' || periodStr === 'This Month') {
+      start = now.startOf('month');
+      end = now.endOf('month');
+    }
+    else if (periodStr === 'Last Month (completed)' || periodStr === 'Last Month') {
       start = now.subtract(1, 'month').startOf('month');
       end = now.subtract(1, 'month').endOf('month');
     }
-    else if (periodStr === 'This Quarter') start = now.startOf('quarter');
-    else if (periodStr === 'Last Quarter') {
+    else if (periodStr === 'Last 1 Month') {
+      start = now.subtract(1, 'month').startOf('month');
+      end = now.endOf('month');
+    }
+    else if (periodStr === 'This Quarter (in progress)' || periodStr === 'This Quarter') {
+      start = now.startOf('quarter');
+      end = now.endOf('quarter');
+    }
+    else if (periodStr === 'Last Quarter (completed)' || periodStr === 'Last Quarter') {
       start = now.subtract(1, 'quarter').startOf('quarter');
       end = now.subtract(1, 'quarter').endOf('quarter');
     }
-    else if (periodStr === 'This Year') start = now.startOf('year');
+    else if (periodStr === 'This Year (YTD, incl. current month)' || periodStr === 'This Year') {
+      start = now.startOf('year');
+      end = now.endOf('year');
+    }
     
     if (start) {
       return baseTransactions.filter(t => {
@@ -469,7 +528,9 @@ export default function App() {
     categories: ['Groceries'],
     amount: 100,
     period: 'month',
-    user: 'Shared'
+    user: 'Shared',
+    next_amount: '',
+    effective_month: ''
   });
   const [editingGoal, setEditingGoal] = useState(null);
 
@@ -712,27 +773,55 @@ export default function App() {
   const handleGoalSubmit = async () => {
     if (isSubmitting) return;
     if (goalForm.categories.length === 0 || !goalForm.amount) return;
+
+    // Duplicate validation: check if category already exists for this member
+    const userStr = (goalForm.user || 'Shared').trim().toLowerCase();
+    const selectedCats = goalForm.categories.map(c => c.trim());
+    const normIncoming = [...selectedCats].map(c => c.toLowerCase()).sort().join(', ');
+
+    const hasDuplicate = goals.some(g => {
+      if (editingGoal && String(g.id) === String(editingGoal.id)) return false;
+      const gUser = (g.user || 'Shared').trim().toLowerCase();
+      const gCats = parseGoalCategories(g.category).map(c => c.toLowerCase()).sort().join(', ');
+      return gUser === userStr && gCats === normIncoming;
+    });
+
+    if (hasDuplicate) {
+      alert(`A goal for "${selectedCats.join(', ')}" already exists for ${goalForm.user || 'Shared'}. Please edit the existing goal instead of creating a duplicate.`);
+      return;
+    }
+
     setIsSubmitting(true);
     try {
+      const nextAmountNum = goalForm.next_amount !== '' && goalForm.next_amount !== null && !isNaN(parseFloat(goalForm.next_amount))
+        ? parseFloat(goalForm.next_amount)
+        : null;
+      const nextMonthStr = dayjs().add(1, 'month').format('YYYY-MM');
+
       const payload = {
-        category: goalForm.categories.join(', '),
+        category: selectedCats.join(', '),
         amount: parseFloat(goalForm.amount),
-        period: goalForm.period,
-        user: goalForm.user || 'Shared'
+        period: goalForm.period || 'month',
+        user: goalForm.user || 'Shared',
+        next_amount: nextAmountNum,
+        effective_month: nextAmountNum !== null ? (goalForm.effective_month || nextMonthStr) : null
       };
 
       await performSave('goals', 'budgetstar_goals', payload, editingGoal?.id, !!editingGoal);
 
       setGoalForm({
-        categories: ['Groceries'],
+        categories: [allCategories[0] || 'Groceries'],
         amount: 100,
         period: 'month',
-        user: 'Shared'
+        user: selectedUser !== 'All' ? selectedUser : 'Shared',
+        next_amount: '',
+        effective_month: ''
       });
       setEditingGoal(null);
       fetchGoals();
     } catch (error) {
       console.error("Error saving goal:", error);
+      alert("Failed to save goal: " + (error.response?.data?.detail || error.message));
     } finally {
       setIsSubmitting(false);
     }
@@ -1030,7 +1119,7 @@ export default function App() {
   // Full Backup & Restore Handlers (JSON: Configurations + Database Records)
   const handleExportJSON = () => {
     const backupData = {
-      version: '2.0.0',
+      version: '2.1.0',
       application: 'BudgetStar',
       exported_at: new Date().toISOString(),
       settings: settings,
@@ -1351,6 +1440,117 @@ export default function App() {
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }, [transactions, period, startDate, endDate, selectedUser, settings.tithingEnabled, settings.manualIncome, settings.users]);
+
+  // Monthly Trend Interactive Bar Chart Data
+  const monthlyTrendData = useMemo(() => {
+    let sourceTx = filteredTransactions;
+    if (activeMonthKey) {
+      const activeMonthDate = dayjs(activeMonthKey, 'YYYY-MM');
+      const twelveMonthsAgo = dayjs().subtract(12, 'month').startOf('month');
+      const startCutoff = activeMonthDate.isBefore(twelveMonthsAgo) ? activeMonthDate.startOf('month') : twelveMonthsAgo;
+      sourceTx = transactions.filter(t => {
+        const d = dayjs(t.date);
+        if (d.isBefore(startCutoff)) return false;
+        if (selectedUser && selectedUser !== 'All' && (t.user || settings.users[0]?.name || 'User 1').toLowerCase() !== selectedUser.toLowerCase()) return false;
+        if (selectedCategories.length > 0 && !selectedCategories.includes(t.category)) return false;
+        if (selectedMethods.length > 0 && !selectedMethods.includes(t.method)) return false;
+        return true;
+      });
+    }
+
+    const monthMap = {};
+    sourceTx.forEach(t => {
+      if ((t.category || '').toLowerCase() === 'income') return;
+      const key = dayjs(t.date).format('YYYY-MM');
+      monthMap[key] = (monthMap[key] || 0) + (t.amount - (t.reimbursement_amount || 0));
+    });
+
+    if (activeMonthKey && monthMap[activeMonthKey] === undefined) {
+      monthMap[activeMonthKey] = 0;
+    }
+
+    return Object.keys(monthMap)
+      .map(key => ({
+        monthKey: key,
+        name: dayjs(key, 'YYYY-MM').format('MMM YYYY'),
+        value: monthMap[key]
+      }))
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+  }, [filteredTransactions, transactions, activeMonthKey, selectedUser, selectedCategories, selectedMethods, settings.users]);
+
+  const trendMonthlyAvg = useMemo(() => {
+    if (monthlyTrendData.length === 0) return 0;
+    const total = monthlyTrendData.reduce((acc, m) => acc + m.value, 0);
+    return total / monthlyTrendData.length;
+  }, [monthlyTrendData]);
+
+  const handleMonthBarClick = (entry) => {
+    const data = entry?.payload || entry;
+    if (!data) return;
+    const targetKey = data.monthKey || (data.name ? dayjs(data.name, 'MMM YYYY').format('YYYY-MM') : null);
+    if (!targetKey || targetKey === 'Invalid Date') return;
+
+    const nowTs = Date.now();
+    if (nowTs - lastClickRef.current.time < 350 && lastClickRef.current.key === targetKey) {
+      return;
+    }
+    lastClickRef.current = { key: targetKey, time: nowTs };
+
+    const currentActiveKey = getActiveMonthKey();
+
+    if (currentActiveKey === targetKey) {
+      clearMonthFilter();
+      return;
+    }
+
+    if (!currentActiveKey) {
+      previousPeriodRef.current = { period, startDate, endDate };
+    }
+
+    const mDate = dayjs(targetKey, 'YYYY-MM');
+    if (!mDate.isValid()) return;
+
+    const now = dayjs();
+    if (mDate.isSame(now, 'month') && mDate.isSame(now, 'year')) {
+      setPeriod('This Month (in progress)');
+      setStartDate(null);
+      setEndDate(null);
+    } else if (mDate.isSame(now.subtract(1, 'month'), 'month') && mDate.isSame(now.subtract(1, 'month'), 'year')) {
+      setPeriod('Last Month (completed)');
+      setStartDate(null);
+      setEndDate(null);
+    } else {
+      setPeriod('Custom Range');
+      setStartDate(mDate.startOf('month').toDate());
+      setEndDate(mDate.endOf('month').toDate());
+    }
+  };
+
+  // 12-Month Historical Spending Averages for Goals
+  const selectedGoalCatsLower = useMemo(() => {
+    const cats = Array.isArray(goalForm.categories) && goalForm.categories.length > 0
+      ? goalForm.categories
+      : (goalForm.category ? parseGoalCategories(goalForm.category) : []);
+    return cats.map(c => c.toLowerCase());
+  }, [goalForm.categories, goalForm.category]);
+
+  const form12MoAvg = useMemo(() => {
+    if (selectedGoalCatsLower.length === 0) return 0;
+    const now = dayjs();
+    const last12MonthsStr = Array.from({ length: 12 }, (_, i) => now.subtract(i + 1, 'month').format('YYYY-MM'));
+    const userLower = (goalForm.user || 'Shared').toLowerCase();
+    const total = transactions
+      .filter(t => {
+        const txnMonth = dayjs(t.date).format('YYYY-MM');
+        if (!last12MonthsStr.includes(txnMonth)) return false;
+        const catLower = (t.category || '').toLowerCase();
+        if (!selectedGoalCatsLower.includes(catLower)) return false;
+        if (userLower === 'shared' || userLower === 'both') return true;
+        return (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === userLower;
+      })
+      .reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
+    return goalForm.period === 'week' ? (total / 52) : (total / 12);
+  }, [transactions, selectedGoalCatsLower, goalForm.user, goalForm.period, settings.users]);
 
   // Category Pie & Ranking Data
   const chartData = useMemo(() => {
@@ -1907,7 +2107,7 @@ export default function App() {
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4}>
                     ${stats.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </Text>
-                  <Text size="xs" c="dimmed">in selected period</Text>
+                  <Text size="xs" c="dimmed">total spent for selected time period</Text>
                 </Paper>
 
                 <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -1933,7 +2133,7 @@ export default function App() {
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4}>
                     ${stats.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </Text>
-                  <Text size="xs" c="dimmed">historical monthly avg</Text>
+                  <Text size="xs" c="dimmed">monthly avg for selected period</Text>
                 </Paper>
 
                 <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -2000,9 +2200,14 @@ export default function App() {
                         return (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === goalUserLower;
                       });
 
+                      const currentMonth = dayjs().format('YYYY-MM');
+                      const isRolledOver = g.effective_month && currentMonth >= g.effective_month && g.next_amount !== null && g.next_amount !== undefined;
+                      const activeTarget = isRolledOver ? g.next_amount : g.amount;
+                      const hasScheduledChange = !isRolledOver && g.next_amount !== null && g.next_amount !== undefined && g.effective_month && currentMonth < g.effective_month;
+
                       const spent = matchingTxns.reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
-                      const batteryLevel = Math.max(0, 100 - (spent / g.amount) * 100);
-                      const isOver = spent > g.amount;
+                      const batteryLevel = Math.max(0, 100 - (spent / activeTarget) * 100);
+                      const isOver = spent > activeTarget;
                       const batteryColor = isOver ? 'red' : getBatteryColor(batteryLevel);
 
                       return (
@@ -2012,18 +2217,50 @@ export default function App() {
                               {g.category}
                             </Text>
                             <Group gap={6}>
+                              {hasScheduledChange && (
+                                <Badge
+                                  size="xs"
+                                  variant="light"
+                                  color="cyan"
+                                  styles={{ root: { textTransform: 'none', fontWeight: 600 } }}
+                                  title={`Target automatically updates to $${g.next_amount.toFixed(2)} on ${dayjs(g.effective_month + '-01').format('MMMM 1, YYYY')}`}
+                                >
+                                  Next: ${g.next_amount.toFixed(2)}
+                                </Badge>
+                              )}
                               <Badge size="xs" variant="outline" color={getUserColor(g.user)}>
                                 {g.user || 'Shared'}
                               </Badge>
                               <Badge size="xs" variant="light" color={g.period === 'month' ? 'blue' : 'grape'}>
                                 {g.period === 'month' ? 'Monthly' : 'Weekly'}
                               </Badge>
+                              <ActionIcon
+                                variant="subtle"
+                                size="xs"
+                                color="gray"
+                                onClick={() => {
+                                  setEditingGoal(g);
+                                  setGoalForm({
+                                    categories: parseGoalCategories(g.category),
+                                    amount: g.amount,
+                                    period: g.period || 'month',
+                                    user: g.user || 'Shared',
+                                    next_amount: g.next_amount !== null && g.next_amount !== undefined ? g.next_amount : '',
+                                    effective_month: g.effective_month || ''
+                                  });
+                                  setView('goals');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                title="Edit goal"
+                              >
+                                <IconPencil size="0.75rem" />
+                              </ActionIcon>
                             </Group>
                           </Group>
 
                           <Group justify="space-between" mb="xs">
                             <Text size="xs" c="dimmed">Spent: ${spent.toFixed(2)}</Text>
-                            <Text size="xs" fw={600}>Target: ${g.amount.toFixed(2)}</Text>
+                            <Text size="xs" fw={600}>Target: ${activeTarget.toFixed(2)}</Text>
                           </Group>
 
                           <Progress 
@@ -2038,7 +2275,7 @@ export default function App() {
 
                           {isOver ? (
                             <Text c="red.4" size="xs" mt="xs" fw={700}>
-                              Battery Depleted! Over by ${(spent - g.amount).toFixed(2)}
+                              Battery Depleted! Over by ${(spent - activeTarget).toFixed(2)}
                             </Text>
                           ) : (
                             <Group justify="space-between" mt="xs">
@@ -2046,7 +2283,7 @@ export default function App() {
                                 {batteryLevel.toFixed(0)}% Remaining
                               </Text>
                               <Text c="dimmed" size="xs">
-                                ${(g.amount - spent).toFixed(2)} left
+                                ${(activeTarget - spent).toFixed(2)} left
                               </Text>
                             </Group>
                           )}
@@ -2057,67 +2294,148 @@ export default function App() {
                 )}
               </div>
 
-              {/* Spending by Category (Chart + Rankings) */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
-                <Group justify="space-between" mb="md" align="center">
-                  <Title order={4}>Spending by Category</Title>
-                  <SegmentedControl
-                    size="xs"
-                    data={[
-                      { label: 'Pie Chart', value: 'pie' },
-                      { label: 'Rankings', value: 'ranking' }
-                    ]}
-                    value={categoryChartView}
-                    onChange={setCategoryChartView}
-                    styles={{
-                      root: { backgroundColor: '#141416', border: '1px solid #27272A' },
-                      indicator: { backgroundColor: ACCENT_COLOR }
-                    }}
-                  />
-                </Group>
+              {/* Dashboard Analytics Grid: Spending by Category & Monthly Trend */}
+              <Grid>
+                <Grid.Col span={{ base: 12, md: 6 }}>
+                  <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', height: 480 }}>
+                    <Group justify="space-between" mb="md" align="center">
+                      <Title order={4}>Spending by Category</Title>
+                      <SegmentedControl
+                        size="xs"
+                        data={[
+                          { label: 'Pie Chart', value: 'pie' },
+                          { label: 'Rankings', value: 'ranking' }
+                        ]}
+                        value={categoryChartView}
+                        onChange={setCategoryChartView}
+                        styles={{
+                          root: { backgroundColor: '#141416', border: '1px solid #27272A' },
+                          indicator: { backgroundColor: ACCENT_COLOR }
+                        }}
+                      />
+                    </Group>
 
-                <Box style={{ height: 360, width: '100%' }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    {categoryChartView === 'pie' ? (
-                      <PieChart>
-                        <Pie
-                          data={chartData.pieData}
-                          innerRadius={60}
-                          outerRadius={120}
-                          paddingAngle={2}
-                          dataKey="value"
-                          labelLine={false}
-                          label={renderCustomizedLabel}
+                    <Box style={{ height: 380, width: '100%' }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        {categoryChartView === 'pie' ? (
+                          <PieChart>
+                            <Pie
+                              isAnimationActive={false}
+                              data={chartData.pieData}
+                              innerRadius={55}
+                              outerRadius={115}
+                              paddingAngle={2}
+                              dataKey="value"
+                              labelLine={false}
+                              label={renderCustomizedLabel}
+                            >
+                              {chartData.pieData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name)} stroke="#1E1E24" />
+                              ))}
+                            </Pie>
+                            <Tooltip 
+                              contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: 6 }}
+                              formatter={(value) => `$${Number(value).toFixed(2)}`}
+                            />
+                            <Legend />
+                          </PieChart>
+                        ) : (
+                          <BarChart layout="vertical" data={rankingData} margin={{ top: 10, right: 30, left: 20, bottom: 5 }}>
+                            <XAxis type="number" hide />
+                            <YAxis type="category" dataKey="name" stroke="#9CA3AF" fontSize={12} tickLine={false} axisLine={false} width={100} />
+                            <Tooltip
+                              contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: 6 }}
+                              formatter={(value, name, props) => [`$${props.payload.amount.toFixed(2)} (${value.toFixed(1)}%)`, 'Spent']}
+                            />
+                            <Bar isAnimationActive={false} dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
+                              {rankingData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name)} />
+                              ))}
+                              <LabelList dataKey="value" position="right" formatter={(v) => `${v.toFixed(1)}%`} fill="#9CA3AF" fontSize={11} />
+                            </Bar>
+                          </BarChart>
+                        )}
+                      </ResponsiveContainer>
+                    </Box>
+                  </Paper>
+                </Grid.Col>
+
+                <Grid.Col span={{ base: 12, md: 6 }}>
+                  <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', height: 480 }}>
+                    <Group justify="space-between" align="flex-start" mb="xs" wrap="wrap" gap="xs">
+                      <div>
+                        <Title order={4}>Monthly Trend</Title>
+                        <Text size="xs" c="dimmed">
+                          {activeMonthKey ? (
+                            <span>Filtered to <b>{dayjs(activeMonthKey, 'YYYY-MM').format('MMMM YYYY')}</b> (click bar again to reset)</span>
+                          ) : (
+                            'Click any month bar to filter dashboard to that month'
+                          )}
+                        </Text>
+                      </div>
+                      {activeMonthKey && (
+                        <Button 
+                          size="compact-xs" 
+                          variant="light" 
+                          color="teal" 
+                          onClick={clearMonthFilter}
                         >
-                          {chartData.pieData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name)} stroke="#1E1E24" />
-                          ))}
-                        </Pie>
-                        <Tooltip 
-                          contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: 6 }}
-                          formatter={(value) => `$${Number(value).toFixed(2)}`}
-                        />
-                        <Legend />
-                      </PieChart>
-                    ) : (
-                      <BarChart layout="vertical" data={rankingData} margin={{ top: 10, right: 30, left: 20, bottom: 5 }}>
-                        <XAxis type="number" hide />
-                        <YAxis type="category" dataKey="name" stroke="#9CA3AF" fontSize={12} tickLine={false} axisLine={false} width={100} />
-                        <Tooltip
-                          contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: 6 }}
-                          formatter={(value, name, props) => [`$${props.payload.amount.toFixed(2)} (${value.toFixed(1)}%)`, 'Spent']}
-                        />
-                        <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
-                          {rankingData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name)} />
-                          ))}
-                          <LabelList dataKey="value" position="right" formatter={(v) => `${v.toFixed(1)}%`} fill="#9CA3AF" fontSize={11} />
-                        </Bar>
-                      </BarChart>
-                    )}
-                  </ResponsiveContainer>
-                </Box>
-              </Paper>
+                          Clear Month Filter
+                        </Button>
+                      )}
+                    </Group>
+
+                    <Box style={{ height: 380, width: '100%' }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart 
+                          data={monthlyTrendData}
+                          margin={{ top: 10, right: 20, left: 10, bottom: 5 }}
+                          onClick={(state) => {
+                            if (state && state.activePayload && state.activePayload.length > 0) {
+                              handleMonthBarClick(state.activePayload[0].payload);
+                            }
+                          }}
+                        >
+                          <XAxis dataKey="name" stroke="#9CA3AF" fontSize={11} tick={{ cursor: 'pointer' }} />
+                          <YAxis stroke="#9CA3AF" fontSize={11} />
+                          {trendMonthlyAvg > 0 && (
+                            <ReferenceLine y={trendMonthlyAvg} stroke="#F87171" strokeDasharray="3 3" label={{ position: 'top', value: `Avg: $${trendMonthlyAvg.toFixed(0)}`, fill: '#F87171', fontSize: 11 }} />
+                          )}
+                          <Tooltip 
+                            contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: 6 }}
+                            formatter={(value, name, item) => {
+                              const monthKey = item?.payload?.monthKey || (item?.payload?.name ? dayjs(item.payload.name, 'MMM YYYY').format('YYYY-MM') : null);
+                              const isSelected = monthKey === activeMonthKey;
+                              const formatted = value < 0 ? `-$${Math.abs(value).toFixed(2)}` : `$${Number(value).toFixed(2)}`;
+                              return [formatted, isSelected ? 'Active Filter (Click to reset)' : 'Spent (Click to filter)'];
+                            }}
+                          />
+                          <Bar 
+                            isAnimationActive={false} 
+                            dataKey="value" 
+                            radius={[4, 4, 0, 0]}
+                            minPointSize={3}
+                            onClick={handleMonthBarClick}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            {monthlyTrendData.map((entry, index) => {
+                              const isSelected = entry.monthKey === activeMonthKey;
+                              return (
+                                <Cell 
+                                  key={`month-cell-${index}`} 
+                                  fill={isSelected ? '#38BDF8' : ACCENT_COLOR} 
+                                  stroke={isSelected ? '#FFFFFF' : 'none'}
+                                  strokeWidth={isSelected ? 1.5 : 0}
+                                />
+                              );
+                            })}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </Box>
+                  </Paper>
+                </Grid.Col>
+              </Grid>
             </Stack>
           )}
 
@@ -2340,9 +2658,9 @@ export default function App() {
                         <Table.Th>Date</Table.Th>
                         <Table.Th>Description</Table.Th>
                         <Table.Th>Category</Table.Th>
-                        <Table.Th style={{ textAlign: 'right' }}>Original Amount</Table.Th>
+                        <Table.Th style={{ textAlign: 'right' }}>Gross Amount</Table.Th>
                         <Table.Th style={{ textAlign: 'right' }}>Reimbursement</Table.Th>
-                        <Table.Th style={{ textAlign: 'right' }}>Net Expense</Table.Th>
+                        <Table.Th style={{ textAlign: 'right' }}>Net Cost</Table.Th>
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
@@ -2385,15 +2703,59 @@ export default function App() {
           {view === 'log' && (
             <Stack gap="md">
               <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
-                <Group justify="space-between" align="center" mb="md" wrap="wrap">
-                  <TextInput
-                    placeholder="Search by description, category, user, notes..."
-                    leftSection={<IconSearch size="1rem" />}
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    style={{ flex: 1, minWidth: 260 }}
-                  />
-                  <Group gap="xs" wrap="wrap">
+                <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="sm">
+                  <Group align="center" gap="xs">
+                    <Title order={4}>Purchase Log</Title>
+                    {activeMonthKey && (
+                      <Badge 
+                        variant="light" 
+                        color="cyan" 
+                        size="sm"
+                        style={{ cursor: 'pointer' }}
+                        rightSection={<IconX size={11} style={{ display: 'block' }} />}
+                        onClick={clearMonthFilter}
+                      >
+                        Filtered to {dayjs(activeMonthKey, 'YYYY-MM').format('MMM YYYY')}
+                      </Badge>
+                    )}
+                  </Group>
+                  <Group align="center" gap="xs" style={{ flex: 1, justifyContent: 'flex-end' }} wrap="wrap">
+                    <TextInput
+                      placeholder="Search description, category, user, notes..."
+                      leftSection={<IconSearch size="1rem" />}
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      style={{ minWidth: 200, flex: 1 }}
+                    />
+                    <Select
+                      size="xs"
+                      value={
+                        sortConfig.key === 'amount' && sortConfig.direction === 'desc' ? 'amount-desc' :
+                        sortConfig.key === 'amount' && sortConfig.direction === 'asc' ? 'amount-asc' :
+                        sortConfig.key === 'date' && sortConfig.direction === 'asc' ? 'date-asc' :
+                        sortConfig.key === 'date' && sortConfig.direction === 'desc' ? 'date-desc' :
+                        sortConfig.key === 'is_reimbursed' && sortConfig.direction === 'desc' ? 'reimbursed-desc' :
+                        sortConfig.key === 'is_reimbursed' && sortConfig.direction === 'asc' ? 'reimbursed-asc' :
+                        'date-desc'
+                      }
+                      onChange={(val) => {
+                        if (val === 'amount-desc') setSortConfig({ key: 'amount', direction: 'desc' });
+                        else if (val === 'amount-asc') setSortConfig({ key: 'amount', direction: 'asc' });
+                        else if (val === 'date-asc') setSortConfig({ key: 'date', direction: 'asc' });
+                        else if (val === 'date-desc') setSortConfig({ key: 'date', direction: 'desc' });
+                        else if (val === 'reimbursed-desc') setSortConfig({ key: 'is_reimbursed', direction: 'desc' });
+                        else if (val === 'reimbursed-asc') setSortConfig({ key: 'is_reimbursed', direction: 'asc' });
+                      }}
+                      data={[
+                        { label: 'Date (Newest First)', value: 'date-desc' },
+                        { label: 'Date (Oldest First)', value: 'date-asc' },
+                        { label: 'Amount (High to Low $$$ → $)', value: 'amount-desc' },
+                        { label: 'Amount (Low to High $ → $$$)', value: 'amount-asc' },
+                        { label: 'Reimbursed (Reimbursed First)', value: 'reimbursed-desc' },
+                        { label: 'Reimbursed (Not Reimbursed First)', value: 'reimbursed-asc' }
+                      ]}
+                      styles={{ input: { backgroundColor: '#141416', border: '1px solid #27272A' } }}
+                    />
                     <Button 
                       variant="outline" 
                       color="teal" 
@@ -2458,13 +2820,9 @@ export default function App() {
                   >
                     <Table.Thead>
                       <Table.Tr>
-                        <Table.Th style={{ cursor: 'pointer' }} onClick={() => setSortConfig(p => ({ key: 'date', direction: p.key === 'date' && p.direction === 'desc' ? 'asc' : 'desc' }))}>
-                          Date {sortConfig.key === 'date' ? (sortConfig.direction === 'asc' ? '▲' : '▼') : ''}
-                        </Table.Th>
+                        <Table.Th>Date</Table.Th>
                         <Table.Th>Description</Table.Th>
-                        <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => setSortConfig(p => ({ key: 'amount', direction: p.key === 'amount' && p.direction === 'desc' ? 'asc' : 'desc' }))}>
-                          Amount {sortConfig.key === 'amount' ? (sortConfig.direction === 'asc' ? '▲' : '▼') : ''}
-                        </Table.Th>
+                        <Table.Th style={{ textAlign: 'right' }}>Amount</Table.Th>
                         <Table.Th>Category</Table.Th>
                         <Table.Th>Method</Table.Th>
                         <Table.Th>Member</Table.Th>
@@ -2473,11 +2831,7 @@ export default function App() {
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
-                      {[...filteredTransactions].sort((a, b) => {
-                        const mult = sortConfig.direction === 'asc' ? 1 : -1;
-                        if (sortConfig.key === 'amount') return mult * (a.amount - b.amount);
-                        return mult * a.date.localeCompare(b.date);
-                      }).map(t => (
+                      {paginatedTransactions.map(t => (
                         <Table.Tr key={t.id}>
                           <Table.Td style={{ whiteSpace: 'nowrap' }}>{t.date}</Table.Td>
                           <Table.Td>
@@ -2544,7 +2898,7 @@ export default function App() {
                           </Table.Td>
                         </Table.Tr>
                       ))}
-                      {filteredTransactions.length === 0 && (
+                      {sortedTransactions.length === 0 && (
                         <Table.Tr>
                           <Table.Td colSpan={8} style={{ textAlign: 'center', color: '#777', padding: '24px' }}>
                             No transactions found matching search or active filters.
@@ -2554,6 +2908,21 @@ export default function App() {
                     </Table.Tbody>
                   </Table>
                 </ScrollArea>
+
+                {totalPages > 1 && (
+                  <Group justify="space-between" mt="md" align="center" wrap="wrap">
+                    <Text size="xs" c="dimmed">
+                      Showing {((activePage - 1) * PAGE_SIZE) + 1}–{Math.min(activePage * PAGE_SIZE, sortedTransactions.length)} of {sortedTransactions.length} purchases
+                    </Text>
+                    <Pagination
+                      value={activePage}
+                      onChange={setActivePage}
+                      total={totalPages}
+                      size="sm"
+                      color="teal"
+                    />
+                  </Group>
+                )}
               </Paper>
             </Stack>
           )}
@@ -2564,7 +2933,7 @@ export default function App() {
               <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
                 <Title order={4} mb="md">{editingGoal ? 'Edit Budget Goal' : 'Create Budget Goal'}</Title>
                 <Grid>
-                  <Grid.Col span={{ base: 12, md: 6 }}>
+                  <Grid.Col span={{ base: 12, md: editingGoal ? 5 : 6 }}>
                     <MultiSelect
                       label="Categories (Select one or multiple)"
                       data={allCategories}
@@ -2574,15 +2943,36 @@ export default function App() {
                       clearable
                     />
                   </Grid.Col>
-                  <Grid.Col span={{ base: 6, md: 3 }}>
+                  <Grid.Col span={{ base: 6, md: editingGoal ? 2 : 3 }}>
                     <NumberInput
-                      label="Budget Amount Target"
+                      label={editingGoal ? "Current Target" : "Budget Target"}
+                      description={form12MoAvg > 0 ? `12-mo avg: $${form12MoAvg.toFixed(2)}/${goalForm.period === 'week' ? 'wk' : 'mo'}` : undefined}
                       prefix="$"
                       value={goalForm.amount}
                       onChange={val => setGoalForm({...goalForm, amount: val})}
+                      min={1}
+                      required
                     />
                   </Grid.Col>
-                  <Grid.Col span={{ base: 6, md: 3 }}>
+                  {editingGoal && (
+                    <Grid.Col span={{ base: 6, md: 2.5 }}>
+                      <NumberInput
+                        label={`Next Month (${dayjs().add(1, 'month').format('MMM YYYY')})`}
+                        description={form12MoAvg > 0 ? `12-mo avg: $${form12MoAvg.toFixed(2)}` : "Optional target change"}
+                        placeholder="e.g. 50"
+                        prefix="$"
+                        value={goalForm.next_amount || ''}
+                        onChange={val => setGoalForm({
+                          ...goalForm,
+                          next_amount: val,
+                          effective_month: val ? dayjs().add(1, 'month').format('YYYY-MM') : ''
+                        })}
+                        min={1}
+                        clearable
+                      />
+                    </Grid.Col>
+                  )}
+                  <Grid.Col span={{ base: 6, md: editingGoal ? 2.5 : 3 }}>
                     <Select
                       label="Timeframe"
                       data={[
@@ -2609,7 +2999,7 @@ export default function App() {
                       {editingGoal && (
                         <Button variant="default" onClick={() => {
                           setEditingGoal(null);
-                          setGoalForm({ categories: ['Groceries'], amount: 100, period: 'month', user: 'Shared' });
+                          setGoalForm({ categories: [allCategories[0] || 'Groceries'], amount: 100, period: 'month', user: selectedUser !== 'All' ? selectedUser : 'Shared', next_amount: '', effective_month: '' });
                         }}>
                           Cancel
                         </Button>
@@ -2624,34 +3014,76 @@ export default function App() {
 
               <Title order={4}>All Active Goals</Title>
               <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="md">
-                {goals.map(g => (
-                  <Paper key={g.id} p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
-                    <Group justify="space-between" align="center" mb="xs">
-                      <Text fw={700} size="sm">{g.category}</Text>
-                      <Group gap={6}>
-                        <Badge size="xs" variant="outline" color={getUserColor(g.user)}>{g.user || 'Shared'}</Badge>
-                        <Badge size="xs" variant="light">{g.period === 'month' ? 'Monthly' : 'Weekly'}</Badge>
+                {goals.map(g => {
+                  const currentMonth = dayjs().format('YYYY-MM');
+                  const isRolledOver = g.effective_month && currentMonth >= g.effective_month && g.next_amount !== null && g.next_amount !== undefined;
+                  const activeTarget = isRolledOver ? g.next_amount : g.amount;
+                  const hasScheduledChange = !isRolledOver && g.next_amount !== null && g.next_amount !== undefined && g.effective_month && currentMonth < g.effective_month;
+
+                  // 12-month historical avg for this goal
+                  const goalCatsLower = parseGoalCategories(g.category).map(c => c.toLowerCase());
+                  const gUserLower = (g.user || 'Shared').toLowerCase();
+                  const last12MonthsStr = Array.from({ length: 12 }, (_, i) => dayjs().subtract(i + 1, 'month').format('YYYY-MM'));
+                  const total12Mo = transactions
+                    .filter(t => {
+                      const txnMonth = dayjs(t.date).format('YYYY-MM');
+                      if (!last12MonthsStr.includes(txnMonth)) return false;
+                      const catLower = (t.category || '').toLowerCase();
+                      if (!goalCatsLower.includes(catLower)) return false;
+                      if (gUserLower === 'shared' || gUserLower === 'both') return true;
+                      return (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === gUserLower;
+                    })
+                    .reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
+                  const historicalAvg = g.period === 'week' ? (total12Mo / 52) : (total12Mo / 12);
+
+                  return (
+                    <Paper key={g.id} p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                      <Group justify="space-between" align="center" mb="xs">
+                        <Text fw={700} size="sm">{g.category}</Text>
+                        <Group gap={6}>
+                          {hasScheduledChange && (
+                            <Badge 
+                              size="xs" 
+                              variant="light" 
+                              color="cyan"
+                              styles={{ root: { textTransform: 'none', fontWeight: 600 } }}
+                              title={`Target automatically updates to $${g.next_amount.toFixed(2)} on ${dayjs(g.effective_month + '-01').format('MMMM 1, YYYY')}`}
+                            >
+                              Next: ${g.next_amount.toFixed(2)} ({dayjs(g.effective_month + '-01').format('MMM 1')})
+                            </Badge>
+                          )}
+                          <Badge size="xs" variant="outline" color={getUserColor(g.user)}>{g.user || 'Shared'}</Badge>
+                          <Badge size="xs" variant="light">{g.period === 'month' ? 'Monthly' : 'Weekly'}</Badge>
+                        </Group>
                       </Group>
-                    </Group>
-                    <Text size="lg" fw={800} mb="sm">${g.amount.toFixed(2)} target</Text>
-                    <Group justify="flex-end" gap="xs">
-                      <ActionIcon variant="subtle" color="blue" size="sm" onClick={() => {
-                        setEditingGoal(g);
-                        setGoalForm({
-                          categories: parseGoalCategories(g.category),
-                          amount: g.amount,
-                          period: g.period,
-                          user: g.user || 'Shared'
-                        });
-                      }}>
-                        <IconPencil size="1rem" />
-                      </ActionIcon>
-                      <ActionIcon variant="subtle" color="red" size="sm" onClick={() => handleDeleteGoal(g.id)}>
-                        <IconTrash size="1rem" />
-                      </ActionIcon>
-                    </Group>
-                  </Paper>
-                ))}
+                      <Text size="lg" fw={800}>${activeTarget.toFixed(2)} target</Text>
+                      {historicalAvg > 0 && (
+                        <Text size="xs" c="dimmed" mb="sm">
+                          Past 12-mo avg: ${historicalAvg.toFixed(2)}/{g.period === 'week' ? 'wk' : 'mo'}
+                        </Text>
+                      )}
+                      <Group justify="flex-end" gap="xs" mt={historicalAvg > 0 ? 0 : 'sm'}>
+                        <ActionIcon variant="subtle" color="blue" size="sm" onClick={() => {
+                          setEditingGoal(g);
+                          setGoalForm({
+                            categories: parseGoalCategories(g.category),
+                            amount: g.amount,
+                            period: g.period || 'month',
+                            user: g.user || 'Shared',
+                            next_amount: g.next_amount !== null && g.next_amount !== undefined ? g.next_amount : '',
+                            effective_month: g.effective_month || ''
+                          });
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}>
+                          <IconPencil size="1rem" />
+                        </ActionIcon>
+                        <ActionIcon variant="subtle" color="red" size="sm" onClick={() => handleDeleteGoal(g.id)}>
+                          <IconTrash size="1rem" />
+                        </ActionIcon>
+                      </Group>
+                    </Paper>
+                  );
+                })}
               </SimpleGrid>
             </Stack>
           )}
@@ -3383,6 +3815,17 @@ export default function App() {
                       Starts at 100% on the 1st of the month and shifts color (Green → Lime → Yellow → Orange → Red) as funds deplete.
                     </Text>
                   </Paper>
+
+                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                    <Text fw={700} size="xs" c="teal.4">4. Trailing Periods vs. Completed Months</Text>
+                    <Code block mt={4} style={{ backgroundColor: '#09090B', color: '#A7F3D0', fontSize: '0.75rem' }}>
+                      {`Trailing Periods (incl. current month): Start = N months ago (1st of month), End = End of Current Month
+Completed Periods: Start = N months ago (1st of month), End = End of Previous Calendar Month`}
+                    </Code>
+                    <Text size="xs" c="dimmed" mt={4}>
+                      Distinguishes in-progress partial months from completed 30/31-day calendar months to guarantee reliable historical baselines.
+                    </Text>
+                  </Paper>
                 </Stack>
               </Paper>
             </Stack>
@@ -3398,7 +3841,7 @@ export default function App() {
                     <Text size="sm" c="dimmed">Minimalist, distraction-free personal finance tracker.</Text>
                   </div>
                   <Group gap="xs">
-                    <Badge color="teal" size="lg" variant="light">v2.0.0 Open Source</Badge>
+                    <Badge color="teal" size="lg" variant="light">v2.1.0 Open Source</Badge>
                     <Button
                       component="a"
                       href="https://github.com/elricclark1/BudgetStar"

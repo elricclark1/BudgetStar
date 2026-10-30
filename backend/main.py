@@ -14,7 +14,7 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.0.0",
+    version="2.1.0",
     description="Clean, open-source personal finance, budgeting, and asset tracking API."
 )
 
@@ -50,6 +50,13 @@ def startup_init():
                 if "user" not in asset_cols:
                     conn.execute(text("ALTER TABLE assets ADD COLUMN user VARCHAR DEFAULT 'User 1'"))
 
+                # Migration: ensure goals table has next_amount and effective_month columns
+                goal_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(goals)")).fetchall()]
+                if "next_amount" not in goal_cols:
+                    conn.execute(text("ALTER TABLE goals ADD COLUMN next_amount FLOAT"))
+                if "effective_month" not in goal_cols:
+                    conn.execute(text("ALTER TABLE goals ADD COLUMN effective_month VARCHAR"))
+
                 conn.commit()
         except Exception as mig_err:
             print("Migration check notice:", mig_err)
@@ -78,17 +85,71 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.0.0"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.1.0"}
 
 # --- Transactions ---
 
 @app.post("/transactions/", response_model=schemas.Transaction)
 def create_transaction(transaction: schemas.TransactionCreate, db: Session = Depends(get_db)):
-    db_transaction = models.Transaction(**transaction.dict())
-    db.add(db_transaction)
-    db.commit()
-    db.refresh(db_transaction)
-    return db_transaction
+    try:
+        db_transaction = models.Transaction(**transaction.dict())
+        db.add(db_transaction)
+        db.commit()
+        db.refresh(db_transaction)
+        return db_transaction
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create transaction: {str(e)}")
+
+@app.post("/transactions/bulk_import")
+def bulk_import_transactions(req: schemas.BulkImportRequest, db: Session = Depends(get_db)):
+    try:
+        if req.mode == "overwrite":
+            db.query(models.Transaction).delete()
+        for t in req.transactions:
+            db_transaction = models.Transaction(**t.dict())
+            db.add(db_transaction)
+        db.commit()
+        return {"ok": True, "count": len(req.transactions), "mode": req.mode}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Bulk import failed: {str(e)}")
+
+@app.post("/backup/restore")
+def restore_backup(backup: schemas.BackupRestoreRequest, db: Session = Depends(get_db)):
+    try:
+        if backup.transactions is not None:
+            db.query(models.Transaction).delete()
+            for t in backup.transactions:
+                db.add(models.Transaction(**t.dict()))
+        if backup.goals is not None:
+            db.query(models.Goal).delete()
+            for g in backup.goals:
+                g_data = g.dict()
+                if isinstance(g_data.get("category"), list):
+                    g_data["category"] = ", ".join(str(c).strip() for c in g_data["category"] if str(c).strip())
+                db.add(models.Goal(**g_data))
+        if backup.recurrings is not None:
+            db.query(models.Recurring).delete()
+            for r in backup.recurrings:
+                db.add(models.Recurring(**r.dict()))
+        if backup.assets is not None:
+            db.query(models.Asset).delete()
+            for a in backup.assets:
+                db.add(models.Asset(**a.dict()))
+        if backup.savings is not None:
+            db.query(models.Saving).delete()
+            for s in backup.savings:
+                db.add(models.Saving(**s.dict()))
+        if backup.savings_accounts is not None:
+            db.query(models.SavingsAccount).delete()
+            for sa in backup.savings_accounts:
+                db.add(models.SavingsAccount(**sa.dict()))
+        db.commit()
+        return {"ok": True, "detail": "Backup restored successfully to database"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Backup restore failed: {str(e)}")
 
 @app.get("/transactions/", response_model=List[schemas.Transaction])
 def read_transactions(skip: int = 0, limit: int = 10000, db: Session = Depends(get_db)):
@@ -112,13 +173,17 @@ def update_transaction(transaction_id: int, transaction: schemas.TransactionUpda
     if db_transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
     
-    update_data = transaction.dict(exclude_unset=True)
-    for key, value in update_data.items():
-        setattr(db_transaction, key, value)
+    try:
+        update_data = transaction.dict(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(db_transaction, key, value)
 
-    db.commit()
-    db.refresh(db_transaction)
-    return db_transaction
+        db.commit()
+        db.refresh(db_transaction)
+        return db_transaction
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update transaction: {str(e)}")
 
 @app.delete("/transactions/{transaction_id}")
 def delete_transaction(transaction_id: int, db: Session = Depends(get_db)):
@@ -126,28 +191,67 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db)):
     if transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
     
-    db.delete(transaction)
-    db.commit()
-    return {"ok": True}
+    try:
+        db.delete(transaction)
+        db.commit()
+        return {"ok": True}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete transaction: {str(e)}")
 
 # --- Goals ---
 
 @app.post("/goals/", response_model=schemas.Goal)
 def create_goal(goal: schemas.GoalCreate, db: Session = Depends(get_db)):
-    goal_data = goal.dict()
-    if isinstance(goal_data.get("category"), list):
-        goal_data["category"] = ", ".join(str(c).strip() for c in goal_data["category"] if str(c).strip())
-    db_goal = models.Goal(**goal_data)
-    db.add(db_goal)
-    db.commit()
-    db.refresh(db_goal)
-    return db_goal
+    try:
+        goal_data = goal.dict()
+        if isinstance(goal_data.get("category"), list):
+            goal_data["category"] = ", ".join(str(c).strip() for c in goal_data["category"] if str(c).strip())
+        
+        # Duplicate validation: check if goal for category/user already exists
+        user_str = (goal_data.get("user") or "Shared").strip().lower()
+        cat_str = goal_data.get("category") or ""
+        norm_incoming = ", ".join(sorted([c.strip().lower() for c in cat_str.split(",") if c.strip()]))
+
+        for eg in db.query(models.Goal).all():
+            eg_user = (eg.user or "Shared").strip().lower()
+            eg_norm = ", ".join(sorted([c.strip().lower() for c in (eg.category or "").split(",") if c.strip()]))
+            if eg_user == user_str and eg_norm == norm_incoming:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"A goal for '{cat_str}' already exists for {goal_data.get('user') or 'Shared'}."
+                )
+
+        db_goal = models.Goal(**goal_data)
+        db.add(db_goal)
+        db.commit()
+        db.refresh(db_goal)
+        return db_goal
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create goal: {str(e)}")
 
 @app.get("/goals/", response_model=List[schemas.Goal])
 def read_goals(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     goals = db.query(models.Goal).all()
+    current_month = datetime.date.today().strftime("%Y-%m")
+    needs_commit = False
+    for g in goals:
+        if g.next_amount is not None and g.effective_month and current_month >= g.effective_month:
+            g.amount = g.next_amount
+            g.next_amount = None
+            g.effective_month = None
+            needs_commit = True
+    if needs_commit:
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+
     # Sort with Shared/Both first or alphabetically by user
-    goals.sort(key=lambda g: ((g.user or "Shared").lower() != "shared", (g.user or "").lower(), g.id or 0))
+    goals.sort(key=lambda g: ((g.user or "Shared").lower() not in ["shared", "both"], (g.user or "").lower(), g.id or 0))
     return goals[skip : skip + limit]
 
 @app.put("/goals/{goal_id}", response_model=schemas.Goal)
@@ -155,33 +259,62 @@ def update_goal(goal_id: int, goal: schemas.GoalCreate, db: Session = Depends(ge
     db_goal = db.query(models.Goal).filter(models.Goal.id == goal_id).first()
     if db_goal is None:
         raise HTTPException(status_code=404, detail="Goal not found")
-    goal_data = goal.dict()
-    if isinstance(goal_data.get("category"), list):
-        goal_data["category"] = ", ".join(str(c).strip() for c in goal_data["category"] if str(c).strip())
-    for key, value in goal_data.items():
-        setattr(db_goal, key, value)
-    db.commit()
-    db.refresh(db_goal)
-    return db_goal
+    try:
+        goal_data = goal.dict()
+        if isinstance(goal_data.get("category"), list):
+            goal_data["category"] = ", ".join(str(c).strip() for c in goal_data["category"] if str(c).strip())
+        
+        # Duplicate validation: check if updating category/user conflicts with another existing goal
+        user_str = (goal_data.get("user") or db_goal.user or "Shared").strip().lower()
+        cat_str = goal_data.get("category") or db_goal.category or ""
+        norm_incoming = ", ".join(sorted([c.strip().lower() for c in cat_str.split(",") if c.strip()]))
+
+        for eg in db.query(models.Goal).filter(models.Goal.id != goal_id).all():
+            eg_user = (eg.user or "Shared").strip().lower()
+            eg_norm = ", ".join(sorted([c.strip().lower() for c in (eg.category or "").split(",") if c.strip()]))
+            if eg_user == user_str and eg_norm == norm_incoming:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"A goal for '{cat_str}' already exists for {goal_data.get('user') or 'Shared'}."
+                )
+
+        for key, value in goal_data.items():
+            setattr(db_goal, key, value)
+        db.commit()
+        db.refresh(db_goal)
+        return db_goal
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update goal: {str(e)}")
 
 @app.delete("/goals/{goal_id}")
 def delete_goal(goal_id: int, db: Session = Depends(get_db)):
     goal = db.query(models.Goal).filter(models.Goal.id == goal_id).first()
     if goal is None:
         raise HTTPException(status_code=404, detail="Goal not found")
-    db.delete(goal)
-    db.commit()
-    return {"ok": True}
+    try:
+        db.delete(goal)
+        db.commit()
+        return {"ok": True}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete goal: {str(e)}")
 
 # --- Recurring Purchases ---
 
 @app.post("/recurrings/", response_model=schemas.Recurring)
 def create_recurring(recurring: schemas.RecurringCreate, db: Session = Depends(get_db)):
-    db_recurring = models.Recurring(**recurring.dict())
-    db.add(db_recurring)
-    db.commit()
-    db.refresh(db_recurring)
-    return db_recurring
+    try:
+        db_recurring = models.Recurring(**recurring.dict())
+        db.add(db_recurring)
+        db.commit()
+        db.refresh(db_recurring)
+        return db_recurring
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create recurring: {str(e)}")
 
 @app.get("/recurrings/", response_model=List[schemas.Recurring])
 def read_recurrings(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
@@ -192,30 +325,42 @@ def update_recurring(recurring_id: int, recurring: schemas.RecurringCreate, db: 
     db_recurring = db.query(models.Recurring).filter(models.Recurring.id == recurring_id).first()
     if db_recurring is None:
         raise HTTPException(status_code=404, detail="Recurring not found")
-    for key, value in recurring.dict().items():
-        setattr(db_recurring, key, value)
-    db.commit()
-    db.refresh(db_recurring)
-    return db_recurring
+    try:
+        for key, value in recurring.dict().items():
+            setattr(db_recurring, key, value)
+        db.commit()
+        db.refresh(db_recurring)
+        return db_recurring
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update recurring: {str(e)}")
 
 @app.delete("/recurrings/{recurring_id}")
 def delete_recurring(recurring_id: int, db: Session = Depends(get_db)):
     recurring = db.query(models.Recurring).filter(models.Recurring.id == recurring_id).first()
     if recurring is None:
         raise HTTPException(status_code=404, detail="Recurring not found")
-    db.delete(recurring)
-    db.commit()
-    return {"ok": True}
+    try:
+        db.delete(recurring)
+        db.commit()
+        return {"ok": True}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete recurring: {str(e)}")
 
 # --- Assets ---
 
 @app.post("/assets/", response_model=schemas.Asset)
 def create_asset(asset: schemas.AssetCreate, db: Session = Depends(get_db)):
-    db_asset = models.Asset(**asset.dict())
-    db.add(db_asset)
-    db.commit()
-    db.refresh(db_asset)
-    return db_asset
+    try:
+        db_asset = models.Asset(**asset.dict())
+        db.add(db_asset)
+        db.commit()
+        db.refresh(db_asset)
+        return db_asset
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create asset: {str(e)}")
 
 @app.get("/assets/", response_model=List[schemas.Asset])
 def read_assets(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
@@ -226,30 +371,42 @@ def update_asset(asset_id: int, asset: schemas.AssetCreate, db: Session = Depend
     db_asset = db.query(models.Asset).filter(models.Asset.id == asset_id).first()
     if db_asset is None:
         raise HTTPException(status_code=404, detail="Asset not found")
-    for key, value in asset.dict().items():
-        setattr(db_asset, key, value)
-    db.commit()
-    db.refresh(db_asset)
-    return db_asset
+    try:
+        for key, value in asset.dict().items():
+            setattr(db_asset, key, value)
+        db.commit()
+        db.refresh(db_asset)
+        return db_asset
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update asset: {str(e)}")
 
 @app.delete("/assets/{asset_id}")
 def delete_asset(asset_id: int, db: Session = Depends(get_db)):
     asset = db.query(models.Asset).filter(models.Asset.id == asset_id).first()
     if asset is None:
         raise HTTPException(status_code=404, detail="Asset not found")
-    db.delete(asset)
-    db.commit()
-    return {"ok": True}
+    try:
+        db.delete(asset)
+        db.commit()
+        return {"ok": True}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete asset: {str(e)}")
 
 # --- Savings Records & Accounts ---
 
 @app.post("/savings/", response_model=schemas.Saving)
 def create_saving(saving: schemas.SavingCreate, db: Session = Depends(get_db)):
-    db_saving = models.Saving(**saving.dict())
-    db.add(db_saving)
-    db.commit()
-    db.refresh(db_saving)
-    return db_saving
+    try:
+        db_saving = models.Saving(**saving.dict())
+        db.add(db_saving)
+        db.commit()
+        db.refresh(db_saving)
+        return db_saving
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create saving: {str(e)}")
 
 @app.get("/savings/", response_model=List[schemas.Saving])
 def read_savings(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
@@ -260,31 +417,43 @@ def update_saving(saving_id: int, saving: schemas.SavingCreate, db: Session = De
     db_saving = db.query(models.Saving).filter(models.Saving.id == saving_id).first()
     if db_saving is None:
         raise HTTPException(status_code=404, detail="Saving record not found")
-    for key, value in saving.dict().items():
-        setattr(db_saving, key, value)
-    db.commit()
-    db.refresh(db_saving)
-    return db_saving
+    try:
+        for key, value in saving.dict().items():
+            setattr(db_saving, key, value)
+        db.commit()
+        db.refresh(db_saving)
+        return db_saving
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update saving: {str(e)}")
 
 @app.delete("/savings/{saving_id}")
 def delete_saving(saving_id: int, db: Session = Depends(get_db)):
     saving = db.query(models.Saving).filter(models.Saving.id == saving_id).first()
     if saving is None:
         raise HTTPException(status_code=404, detail="Saving record not found")
-    db.delete(saving)
-    db.commit()
-    return {"ok": True}
+    try:
+        db.delete(saving)
+        db.commit()
+        return {"ok": True}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete saving: {str(e)}")
 
 @app.post("/savings-accounts/", response_model=schemas.SavingsAccount)
 def create_savings_account(account: schemas.SavingsAccountCreate, db: Session = Depends(get_db)):
     existing = db.query(models.SavingsAccount).filter(models.SavingsAccount.name == account.name).first()
     if existing:
          raise HTTPException(status_code=400, detail="Savings account with this name already exists")
-    db_account = models.SavingsAccount(**account.dict())
-    db.add(db_account)
-    db.commit()
-    db.refresh(db_account)
-    return db_account
+    try:
+        db_account = models.SavingsAccount(**account.dict())
+        db.add(db_account)
+        db.commit()
+        db.refresh(db_account)
+        return db_account
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create savings account: {str(e)}")
 
 @app.get("/savings-accounts/", response_model=List[schemas.SavingsAccount])
 def read_savings_accounts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
@@ -295,9 +464,13 @@ def delete_savings_account(account_id: int, db: Session = Depends(get_db)):
     account = db.query(models.SavingsAccount).filter(models.SavingsAccount.id == account_id).first()
     if account is None:
         raise HTTPException(status_code=404, detail="Savings account not found")
-    db.delete(account)
-    db.commit()
-    return {"ok": True}
+    try:
+        db.delete(account)
+        db.commit()
+        return {"ok": True}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete savings account: {str(e)}")
 
 # --- Demo & Seed Management ---
 
@@ -380,10 +553,14 @@ def seed_demo_data(db: Session = Depends(get_db)):
 
 @app.post("/demo/reset")
 def reset_demo_data(db: Session = Depends(get_db)):
-    db.query(models.Transaction).delete()
-    db.query(models.Goal).delete()
-    db.query(models.Recurring).delete()
-    db.query(models.Asset).delete()
-    db.query(models.Saving).delete()
-    db.commit()
-    return {"message": "Database reset successfully"}
+    try:
+        db.query(models.Transaction).delete()
+        db.query(models.Goal).delete()
+        db.query(models.Recurring).delete()
+        db.query(models.Asset).delete()
+        db.query(models.Saving).delete()
+        db.commit()
+        return {"message": "Database reset successfully"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database reset failed: {str(e)}")

@@ -42,6 +42,8 @@ class Goal(Base):
     amount = Column(Float, nullable=False)
     period = Column(String, nullable=False, default="month") # 'week' or 'month'
     user = Column(String, nullable=False, default="Shared")
+    next_amount = Column(Float, nullable=True)
+    effective_month = Column(String, nullable=True) # e.g. '2026-11'
 
 class Recurring(Base):
     __tablename__ = "recurrings"

@@ -56,8 +56,10 @@ I wanted a lightweight, distraction-free tool running on my own hardware where f
 ## What It Does
 
 - **Overview & Pacing:** Tracks your month-to-date spending against a 3-month rolling baseline. Fixed living costs (rent, utilities) are separated from variable spending so lump-sum bills don't throw off your daily pace limit.
-- **Battery Budget Goals:** Category budget bars that start at 100% at the beginning of the month and deplete as you log purchases. Supports single categories or grouping multiple categories into a single target (e.g. Groceries + Fuel).
-- **Purchase Log:** Filterable transaction ledger with real-time keyword search, sorting, 1★ to 5★ necessity ratings, and full CSV export/import.
+- **Interactive Monthly Trends:** Visual monthly trend bar chart; click any month bar to dynamically filter the whole dashboard and ledger to that month, with one-click filter reset.
+- **Battery Budget Goals:** Category budget bars that start at 100% at the beginning of the month and deplete as you log purchases. Supports multi-category goals, past 12-month historical spending baselines, duplicate protection, and scheduled next-month targets with automatic rollover.
+- **Purchase Log & Pagination:** Filterable transaction ledger with 250ms debounced search, 50-item table pagination, reimbursement sorting, 1★ to 5★ necessity ratings, and full CSV/JSON export & restore.
+- **Disambiguated Timeframes:** Clean presets distinguishing in-progress trailing periods from completed calendar months.
 - **Household Profiles:** Switch between individual member spending and shared household expenses. Member names and badge colors are configurable in Settings.
 - **Subscriptions:** Recurring expense tracker that highlights upcoming billing days and calculates total monthly recurring commitments.
 - **Asset Tracker:** Basic net-worth ledger for physical and financial assets (vehicles, electronics, tools) tracking purchase cost vs. current valuation.
