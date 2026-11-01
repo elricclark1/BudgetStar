@@ -4,8 +4,6 @@ services:
   backend:
     container_name: budgetstar-backend
     build: ./backend
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
     environment:
       - DATABASE_URL=sqlite:///./data/budgetstar.db
     volumes:
@@ -13,10 +11,8 @@ services:
     restart: unless-stopped
 
   frontend:
-    container_name: budgetstar-frontend
+    container_name: budgetstar
     build: ./frontend
-    ports:
-      - "${FRONTEND_PORT:-3000}:80"
     depends_on:
       - backend
     restart: unless-stopped

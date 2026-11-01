@@ -411,6 +411,29 @@ export default function App() {
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [selectedMethods, setSelectedMethods] = useState([]);
 
+  // Active Month Key helper (returns 'YYYY-MM' if current period represents a single month, else null)
+  const getActiveMonthKey = () => {
+    const now = dayjs();
+    if (period === 'This Month (in progress)' || period === 'This Month') {
+      return now.format('YYYY-MM');
+    }
+    if (period === 'Last Month (completed)' || period === 'Last Month' || period === 'Last 1 Month') {
+      return now.subtract(1, 'month').format('YYYY-MM');
+    }
+    if (period === 'Custom Range' && startDate) {
+      const s = dayjs(startDate);
+      const e = endDate ? dayjs(endDate) : s;
+      if (s.format('YYYY-MM') === e.format('YYYY-MM')) {
+        return s.format('YYYY-MM');
+      }
+    }
+    return null;
+  };
+
+  const activeMonthKey = useMemo(() => {
+    return getActiveMonthKey();
+  }, [period, startDate, endDate]);
+
   const clearMonthFilter = () => {
     if (previousPeriodRef.current) {
       setPeriod(previousPeriodRef.current.period);
@@ -1249,8 +1272,8 @@ export default function App() {
       result = result.filter(t => selectedMethods.includes(t.method));
     }
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
+    if (debouncedSearchQuery.trim()) {
+      const q = debouncedSearchQuery.toLowerCase().trim();
       result = result.filter(t => {
         return (
           (t.description || '').toLowerCase().includes(q) ||
@@ -1265,7 +1288,35 @@ export default function App() {
     }
 
     return result;
-  }, [transactions, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, searchQuery, settings.users]);
+  }, [transactions, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, debouncedSearchQuery, settings.users]);
+
+  // Reset pagination to page 1 whenever search, period, member, or filters change
+  useEffect(() => {
+    setActivePage(1);
+  }, [debouncedSearchQuery, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods]);
+
+  // Sorted and Paginated transactions for Purchase Log view
+  const sortedTransactions = useMemo(() => {
+    return [...filteredTransactions].sort((a, b) => {
+      const mult = sortConfig.direction === 'asc' ? 1 : -1;
+      if (sortConfig.key === 'amount') return mult * (a.amount - b.amount);
+      if (sortConfig.key === 'is_reimbursed') {
+        const aVal = a.is_reimbursed ? 1 : 0;
+        const bVal = b.is_reimbursed ? 1 : 0;
+        return mult * (aVal - bVal);
+      }
+      return mult * a.date.localeCompare(b.date);
+    });
+  }, [filteredTransactions, sortConfig]);
+
+  const totalPages = useMemo(() => {
+    return Math.max(1, Math.ceil(sortedTransactions.length / PAGE_SIZE));
+  }, [sortedTransactions.length]);
+
+  const paginatedTransactions = useMemo(() => {
+    const start = (activePage - 1) * PAGE_SIZE;
+    return sortedTransactions.slice(start, start + PAGE_SIZE);
+  }, [sortedTransactions, activePage]);
 
   // Statistical calculations (Top 5 overview cards)
   const stats = useMemo(() => {
