@@ -17,7 +17,7 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.2.2",
+    version="2.2.3",
     description="Clean, open-source personal finance, budgeting, and asset tracking API."
 )
 
@@ -110,7 +110,7 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.2.2"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.2.3"}
 
 # --- User Storage Quota (1 GB) ---
 

@@ -1232,7 +1232,7 @@ export default function App() {
   // Full Backup & Restore Handlers (JSON: Configurations + Database Records)
   const handleExportJSON = () => {
     const backupData = {
-      version: '2.2.2',
+      version: '2.2.3',
       application: 'BudgetStar',
       exported_at: new Date().toISOString(),
       settings: settings,
@@ -2130,9 +2130,13 @@ export default function App() {
           <Burger opened={mobileOpened} onClick={toggleMobile} hiddenFrom="sm" size="sm" color="white" />
           <Group 
             gap="xs" 
-            style={{ cursor: settings.multiUserEnabled ? 'pointer' : 'default', userSelect: 'none' }} 
-            onClick={settings.multiUserEnabled ? cycleUser : undefined}
-            title={settings.multiUserEnabled ? "Tap to cycle active profile" : undefined}
+            style={{ cursor: 'pointer', userSelect: 'none' }} 
+            onClick={() => {
+              if (settings.multiUserEnabled) cycleUser();
+              setView('dashboard');
+              if (mobileOpened) closeMobile();
+            }}
+            title={settings.multiUserEnabled ? "Tap to view dashboard / cycle profile" : "BudgetStar Dashboard"}
           >
             <ThemeIcon variant="light" color="teal" size="md">
               <IconWallet size="1.2rem" />
@@ -2212,30 +2216,7 @@ export default function App() {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="md">
-        <Group 
-          align="center" 
-          gap="sm" 
-          mb="md" 
-          px="xs" 
-          style={{ cursor: settings.multiUserEnabled ? 'pointer' : 'default', userSelect: 'none' }} 
-          onClick={settings.multiUserEnabled ? cycleUser : undefined}
-        >
-          <ThemeIcon variant="filled" color="teal" size="lg" radius="md">
-            <IconWallet size="1.4rem" />
-          </ThemeIcon>
-          <div>
-            <Title order={4} style={{ color: getTitleColor(), lineHeight: 1.2 }}>
-              BudgetStar
-            </Title>
-            <Text size="xs" c="dimmed">
-              {settings.multiUserEnabled 
-                ? (selectedUser === 'All' ? 'Shared View (All)' : `${selectedUser}'s Profile`)
-                : 'Personal Budget'}
-            </Text>
-          </div>
-        </Group>
-        <Divider mb="sm" color="#27272A" />
+      <AppShell.Navbar px="sm" py="xs">
         <AppShell.Section grow component={ScrollArea}>
           <FilterContent />
         </AppShell.Section>
@@ -4225,7 +4206,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                     <Text size="sm" c="dimmed">Minimalist, distraction-free personal finance tracker.</Text>
                   </div>
                   <Group gap="xs">
-                    <Badge color="teal" size="lg" variant="light">v2.2.2 Open Source</Badge>
+                    <Badge color="teal" size="lg" variant="light">v2.2.3 Open Source</Badge>
                     <Button
                       component="a"
                       href="https://github.com/elricclark1/BudgetStar"
@@ -4256,8 +4237,17 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                 <Stack gap="xs">
                   <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
                     <Group justify="space-between">
-                      <Text fw={700} size="xs">v2.2.2</Text>
+                      <Text fw={700} size="xs">v2.2.3</Text>
                       <Text size="xs" c="teal.4" fw={700}>Current Release</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2}>
+                      Layout refactor: removed redundant BudgetStar brand card from the sidebar navigation, establishing the top header as the singular anchor and cleanly aligning primary navigation items.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                    <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.2.2</Text>
+                      <Text size="xs" c="dimmed">November 2026</Text>
                     </Group>
                     <Text size="xs" c="dimmed" mt={2}>
                       Automated startup schema migration for multi-tenant <code>user_id</code> columns across goals, transactions, savings, and assets to eliminate SQLite operational errors on existing databases.

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.2.3] - 2026-11-02
+
+### Changed
+- Removed redundant BudgetStar and Personal Budget branding container from the left navigation sidebar.
+- Designated the global top header as the singular branding and home anchor with tactile click-to-dashboard navigation.
+- Aligned sidebar primary navigation items cleanly beneath the top bar with streamlined `px="sm" py="xs"` padding.
+
+---
+
 ## [v2.2.2] - 2026-11-02
 
 ### Fixed
