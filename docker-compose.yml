@@ -6,8 +6,10 @@ services:
     build: ./backend
     environment:
       - DATABASE_URL=sqlite:///./data/budgetstar.db
+      - CLERK_JWKS_URL=${CLERK_JWKS_URL}
     volumes:
       - budgetstar_data:/app/data
+      - /home/susan/docker/serpilas-auth:/app/auth_data
     restart: unless-stopped
 
   frontend:

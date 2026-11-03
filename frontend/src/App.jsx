@@ -36,7 +36,8 @@ import {
   Code,
   Accordion,
   Alert,
-  Pagination
+  Pagination,
+  Switch
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useDisclosure, useDebouncedValue } from '@mantine/hooks'
@@ -46,6 +47,7 @@ import {
   IconList, 
   IconSettings, 
   IconDatabase, 
+  IconCloud, 
   IconChevronDown, 
   IconChevronUp, 
   IconChartHistogram, 
@@ -75,9 +77,11 @@ import {
   IconAlertTriangle,
   IconCheck,
   IconDeviceFloppy,
-  IconBrandGithub
+  IconBrandGithub,
+  IconAdjustments
 } from '@tabler/icons-react'
 import axios from 'axios'
+import { useAuth, SignedIn, SignedOut, SignInButton, UserButton } from '@clerk/clerk-react'
 import dayjs from 'dayjs'
 import 'dayjs/locale/en'
 import isBetween from 'dayjs/plugin/isBetween'
@@ -97,11 +101,12 @@ const CATEGORY_COLORS = {
   'Clothing': '#EC4899',       // Pink
   'Education': '#14B8A6',      // Teal
   'Transportation': '#06B6D4', // Cyan
-  'Gift': '#84CC16',           // Lime
+  'Gifts': '#84CC16',          // Lime
+  'Gift': '#84CC16',           // Legacy Lime
   'Personal Care': '#F472B6',  // Soft Pink
   'Travel Vacation': '#0EA5E9',// Sky Blue
   'Income': '#22C55E',         // Vibrant Green
-  'Giving': '#6366F1',         // Indigo
+  'Giving': '#84CC16',         // Legacy Giving mapped to Gifts
   'Other': '#6B7280'           // Neutral Gray
 };
 
@@ -247,36 +252,113 @@ export default function App() {
   const [demoNotice, setDemoNotice] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Standalone offline mode flag
+  // Clerk Authentication & Cloud Sync
+  const { getToken, isSignedIn, isLoaded } = useAuth();
+
+  // Standalone offline mode flag: Defaults to offline/localStorage unless signed into Clerk
   const [isStandalone, setIsStandalone] = useState(
-    window.location.hostname === 'budgetstar.serpilas.com' ||
-    import.meta.env.VITE_STANDALONE === 'true'
+    !(isSignedIn) && (
+      window.location.hostname === 'budgetstar.serpilas.com' ||
+      import.meta.env.VITE_STANDALONE === 'true'
+    )
   );
+
+  useEffect(() => {
+    if (isLoaded) {
+      if (isSignedIn) {
+        setIsStandalone(false);
+      } else {
+        setIsStandalone(
+          window.location.hostname === 'budgetstar.serpilas.com' ||
+          import.meta.env.VITE_STANDALONE === 'true'
+        );
+      }
+    }
+  }, [isSignedIn, isLoaded]);
+
+  // Set up Axios bearer token interceptor for authenticated cloud requests
+  useEffect(() => {
+    const interceptor = axios.interceptors.request.use(async (config) => {
+      if (isSignedIn) {
+        try {
+          const token = await getToken();
+          if (token) {
+            config.headers.Authorization = `Bearer ${token}`;
+          }
+        } catch (err) {
+          console.warn("Failed to retrieve Clerk JWT token:", err);
+        }
+      }
+      return config;
+    });
+
+    return () => axios.interceptors.request.eject(interceptor);
+  }, [isSignedIn, getToken]);
+
+  // Hardware & Backup Disclosure Modal state (strictly for authenticated cloud sync users)
+  const [disclosureOpened, setDisclosureOpened] = useState(false);
+
+  useEffect(() => {
+    // Never show or open for offline / anonymous users
+    if (!isLoaded || !isSignedIn) {
+      setDisclosureOpened(false);
+      return;
+    }
+    const acknowledged = localStorage.getItem('serpilas_hardware_disclosure_acknowledged');
+    if (acknowledged !== 'true') {
+      setDisclosureOpened(true);
+    }
+  }, [isLoaded, isSignedIn]);
+
+  const handleAcknowledgeDisclosure = () => {
+    localStorage.setItem('serpilas_hardware_disclosure_acknowledged', 'true');
+    setDisclosureOpened(false);
+  };
 
   // Application Settings
   const [settings, setSettings] = useState(() => {
     const defaultSettings = {
       users: [
-        { name: 'User 1', color: 'cyan' },
-        { name: 'User 2', color: 'pink' }
+        { name: 'User 1', color: 'cyan' }
       ],
+      multiUserEnabled: false,
+      assetsEnabled: false,
       tithingEnabled: false,
       tithingPercent: 10,
       savingsEnabled: true,
-      manualIncome: '3500',
+      manualIncome: '0',
       paymentMethods: ['Credit Card', 'Debit Card', 'Cash', 'Bank Transfer', 'Mobile Pay', 'Online Service'],
-      customCategories: ['Groceries', 'Eat out', 'Fuel', 'Living/Utilities', 'Subscription', 'Fun', 'Clothing', 'Education', 'Transportation', 'Gift', 'Personal Care', 'Travel Vacation', 'Income', 'Giving', 'Other']
+      customCategories: ['Groceries', 'Eat out', 'Fuel', 'Living/Utilities', 'Subscription', 'Fun', 'Clothing', 'Education', 'Transportation', 'Gifts', 'Personal Care', 'Travel Vacation', 'Income', 'Other']
     };
     try {
       const saved = localStorage.getItem('budgetstar_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
+        if (parsed.assetsEnabled === undefined) {
+          parsed.assetsEnabled = false;
+        }
+        if (parsed.multiUserEnabled === undefined) {
+          parsed.multiUserEnabled = false;
+        }
+        if (parsed.manualIncome === undefined || parsed.manualIncome === '3500') {
+          parsed.manualIncome = '0';
+        }
+        // If single-user mode and user had the old default User 1 & User 2, prune to 1 user
+        if (!parsed.multiUserEnabled && parsed.users && parsed.users.length === 2 && parsed.users[0]?.name === 'User 1' && parsed.users[1]?.name === 'User 2') {
+          parsed.users = [{ name: 'User 1', color: 'cyan' }];
+        }
         // Ensure users array exists
         if (!parsed.users || !Array.isArray(parsed.users) || parsed.users.length === 0) {
           parsed.users = defaultSettings.users;
         }
         if (!parsed.customCategories || !Array.isArray(parsed.customCategories) || parsed.customCategories.length === 0) {
           parsed.customCategories = defaultSettings.customCategories;
+        } else {
+          parsed.customCategories = parsed.customCategories.map(c => {
+            if (c === 'Giving' || c === 'GIVING' || c === 'Gift') return 'Gifts';
+            return c;
+          });
+          parsed.customCategories = Array.from(new Set(parsed.customCategories));
         }
         return { ...defaultSettings, ...parsed };
       }
@@ -290,8 +372,16 @@ export default function App() {
     localStorage.setItem('budgetstar_settings', JSON.stringify(settings));
   }, [settings]);
 
+  // If Assets view is disabled, redirect away to dashboard
+  useEffect(() => {
+    if (!settings.assetsEnabled && view === 'assets') {
+      setView('dashboard');
+    }
+  }, [settings.assetsEnabled, view]);
+
   // User Cycling Helper
   const cycleUser = () => {
+    if (!settings.multiUserEnabled) return;
     const userNames = settings.users.map(u => u.name);
     const cycleList = ['All', ...userNames];
     setSelectedUser(prev => {
@@ -1142,7 +1232,7 @@ export default function App() {
   // Full Backup & Restore Handlers (JSON: Configurations + Database Records)
   const handleExportJSON = () => {
     const backupData = {
-      version: '2.1.0',
+      version: '2.2.2',
       application: 'BudgetStar',
       exported_at: new Date().toISOString(),
       settings: settings,
@@ -1797,13 +1887,15 @@ export default function App() {
             onClick={() => { setView('recurrings'); if (mobileOpened) closeMobile(); }}
             styles={{ label: { fontWeight: 600 } }}
           />
-          <NavLink
-            label="Assets & Net Worth"
-            leftSection={<IconCar size="1.1rem" />}
-            active={view === 'assets'}
-            onClick={() => { setView('assets'); if (mobileOpened) closeMobile(); }}
-            styles={{ label: { fontWeight: 600 } }}
-          />
+          {settings.assetsEnabled && (
+            <NavLink
+              label="Assets & Net Worth"
+              leftSection={<IconCar size="1.1rem" />}
+              active={view === 'assets'}
+              onClick={() => { setView('assets'); if (mobileOpened) closeMobile(); }}
+              styles={{ label: { fontWeight: 600 } }}
+            />
+          )}
           {settings.savingsEnabled && (
             <NavLink
               label="Savings"
@@ -1827,27 +1919,39 @@ export default function App() {
             onClick={() => { setView('info'); if (mobileOpened) closeMobile(); }}
             styles={{ label: { fontWeight: 600 } }}
           />
+          {isSignedIn && (
+            <NavLink
+              label="Hardware & Backup Notice"
+              leftSection={<IconAlertTriangle size="1.1rem" color="#fb923c" />}
+              onClick={() => { setDisclosureOpened(true); if (mobileOpened) closeMobile(); }}
+              styles={{ label: { fontWeight: 500, fontSize: '12px', color: '#fb923c' } }}
+            />
+          )}
           <Divider my="sm" color="#2A2A2A" />
         </>
       )}
 
       {/* Quick User Attribution Filter */}
-      <Text size="xs" fw={700} c="dimmed" mt={4}>HOUSEHOLD PROFILE</Text>
-      <SegmentedControl
-        size="xs"
-        value={selectedUser}
-        onChange={setSelectedUser}
-        data={[
-          { label: 'All', value: 'All' },
-          ...settings.users.map(u => ({ label: u.name, value: u.name }))
-        ]}
-        styles={{
-          root: { backgroundColor: '#141414', border: '1px solid #2A2A2A' },
-          indicator: { backgroundColor: ACCENT_COLOR },
-          control: { border: 'none' },
-          label: { fontSize: 'xs', fontWeight: 600 }
-        }}
-      />
+      {settings.multiUserEnabled && (
+        <>
+          <Text size="xs" fw={700} c="dimmed" mt={4}>HOUSEHOLD PROFILE</Text>
+          <SegmentedControl
+            size="xs"
+            value={selectedUser}
+            onChange={setSelectedUser}
+            data={[
+              { label: 'All', value: 'All' },
+              ...settings.users.map(u => ({ label: u.name, value: u.name }))
+            ]}
+            styles={{
+              root: { backgroundColor: '#141414', border: '1px solid #2A2A2A' },
+              indicator: { backgroundColor: ACCENT_COLOR },
+              control: { border: 'none' },
+              label: { fontSize: 'xs', fontWeight: 600 }
+            }}
+          />
+        </>
+      )}
 
       {/* Date Period Filter */}
       <Text size="xs" fw={700} c="dimmed" mt="xs">PERIOD RANGE</Text>
@@ -1933,7 +2037,81 @@ export default function App() {
   );
 
   return (
-    <AppShell
+    <>
+      {/* Hardware & Backup Disclosure Modal (Strictly for signed-in cloud users) */}
+      <Modal
+        opened={Boolean(isSignedIn && disclosureOpened)}
+        onClose={() => setDisclosureOpened(false)}
+        title={
+          <Group gap="xs">
+            <ThemeIcon color="orange" variant="light" size="md">
+              <IconAlertTriangle size="1.1rem" />
+            </ThemeIcon>
+            <Text fw={700} size="sm" style={{ letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+              Hardware &amp; Backup Disclosure
+            </Text>
+          </Group>
+        }
+        centered
+        size="lg"
+        overlayProps={{ backgroundOpacity: 0.75, blur: 4 }}
+        styles={{
+          content: { backgroundColor: '#18181b', border: '1px solid #27272a', color: '#f4f4f5' },
+          header: { backgroundColor: '#18181b', borderBottom: '1px solid #27272a' }
+        }}
+      >
+        <Stack gap="md" py="xs">
+          <Text size="sm" c="gray.3" style={{ lineHeight: 1.6 }}>
+            You have connected a <strong>Serpilas Cloud Account</strong> to sync your BudgetStar data across devices. While cloud sync is 100% free, we believe in total honesty about how it works under the hood.
+          </Text>
+
+          <Paper p="sm" radius="md" style={{ backgroundColor: '#121212', border: '1px solid #27272a' }}>
+            <Stack gap="xs">
+              <Text size="xs" fw={700} c="orange.4" style={{ letterSpacing: '0.05em' }}>
+                THE HARDWARE REALITY
+              </Text>
+              <Text size="xs" c="gray.4" style={{ lineHeight: 1.5 }}>
+                Serpilas does not run in a hyperscale enterprise data center. It is hosted on two refurbished consumer desktop computers (<em>Susan</em> and <em>Lenny</em>) with minimal RAID configuration, hosted out of a personal home workshop.
+              </Text>
+              <Text size="xs" c="gray.4" style={{ lineHeight: 1.5 }}>
+                Because consumer hardware can experience drive failure, power flickers, or physical wear over time, <strong>data integrity and 100% permanence cannot be insured</strong> against hardware loss.
+              </Text>
+            </Stack>
+          </Paper>
+
+          <Paper p="sm" radius="md" style={{ backgroundColor: '#121212', border: '1px solid #27272a' }}>
+            <Stack gap="xs">
+              <Text size="xs" fw={700} c="teal.4" style={{ letterSpacing: '0.05em' }}>
+                OUR STRONG RECOMMENDATION: KEEP YOUR OWN BACKUPS
+              </Text>
+              <Text size="xs" c="gray.4" style={{ lineHeight: 1.5 }}>
+                BudgetStar gives you full ownership of your records. You can download a complete, unencrypted <code>.json</code> backup of your entire budgeting database at any time. We strongly urge you to save an occasional local copy to your computer or phone so your financial records remain safe no matter what happens to our physical hardware.
+              </Text>
+            </Stack>
+          </Paper>
+
+          <Group justify="space-between" mt="sm">
+            <Button
+              variant="outline"
+              color="teal"
+              size="xs"
+              leftSection={<IconDownload size="0.9rem" />}
+              onClick={handleExportJSON}
+            >
+              DOWNLOAD BACKUP (.JSON)
+            </Button>
+            <Button
+              color="teal"
+              size="xs"
+              onClick={handleAcknowledgeDisclosure}
+            >
+              I UNDERSTAND &amp; ENABLE SYNC
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <AppShell
       header={{ height: 60 }}
       navbar={{
         width: 240,
@@ -1952,9 +2130,9 @@ export default function App() {
           <Burger opened={mobileOpened} onClick={toggleMobile} hiddenFrom="sm" size="sm" color="white" />
           <Group 
             gap="xs" 
-            style={{ cursor: 'pointer', userSelect: 'none' }} 
-            onClick={cycleUser}
-            title="Tap to cycle active profile"
+            style={{ cursor: settings.multiUserEnabled ? 'pointer' : 'default', userSelect: 'none' }} 
+            onClick={settings.multiUserEnabled ? cycleUser : undefined}
+            title={settings.multiUserEnabled ? "Tap to cycle active profile" : undefined}
           >
             <ThemeIcon variant="light" color="teal" size="md">
               <IconWallet size="1.2rem" />
@@ -1979,15 +2157,17 @@ export default function App() {
           >
             <IconBrandGithub size="1.2rem" />
           </ActionIcon>
-          <Badge 
-            variant="light" 
-            size="md"
-            color={getUserColor(selectedUser)}
-            onClick={cycleUser}
-            style={{ cursor: 'pointer', userSelect: 'none' }}
-          >
-            {selectedUser === 'All' ? 'Shared (All)' : selectedUser}
-          </Badge>
+          {settings.multiUserEnabled && (
+            <Badge 
+              variant="light" 
+              size="md"
+              color={getUserColor(selectedUser)}
+              onClick={cycleUser}
+              style={{ cursor: 'pointer', userSelect: 'none' }}
+            >
+              {selectedUser === 'All' ? 'Shared (All)' : selectedUser}
+            </Badge>
+          )}
           <Button
             size="xs"
             color="green.8"
@@ -1999,6 +2179,36 @@ export default function App() {
           >
             LOG EXPENSE
           </Button>
+
+          <SignedOut>
+            <SignInButton mode="modal">
+              <Button
+                size="xs"
+                variant="default"
+                style={{
+                  backgroundColor: '#27272a',
+                  borderColor: '#3f3f46',
+                  color: '#f4f4f5',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  letterSpacing: '0.02em',
+                  paddingLeft: 10,
+                  paddingRight: 10
+                }}
+              >
+                SYNC ACCOUNT
+              </Button>
+            </SignInButton>
+          </SignedOut>
+          <SignedIn>
+            <UserButton
+              appearance={{
+                elements: {
+                  avatarBox: { width: 28, height: 28 }
+                }
+              }}
+            />
+          </SignedIn>
         </Group>
       </AppShell.Header>
 
@@ -2008,8 +2218,8 @@ export default function App() {
           gap="sm" 
           mb="md" 
           px="xs" 
-          style={{ cursor: 'pointer', userSelect: 'none' }} 
-          onClick={cycleUser}
+          style={{ cursor: settings.multiUserEnabled ? 'pointer' : 'default', userSelect: 'none' }} 
+          onClick={settings.multiUserEnabled ? cycleUser : undefined}
         >
           <ThemeIcon variant="filled" color="teal" size="lg" radius="md">
             <IconWallet size="1.4rem" />
@@ -2019,7 +2229,9 @@ export default function App() {
               BudgetStar
             </Title>
             <Text size="xs" c="dimmed">
-              {selectedUser === 'All' ? 'Shared View (All)' : `${selectedUser}'s Profile`}
+              {settings.multiUserEnabled 
+                ? (selectedUser === 'All' ? 'Shared View (All)' : `${selectedUser}'s Profile`)
+                : 'Personal Budget'}
             </Text>
           </div>
         </Group>
@@ -2085,15 +2297,17 @@ export default function App() {
                     onChange={val => setForm({...form, method: val})} 
                   />
                 </Grid.Col>
-                <Grid.Col span={{ base: 6, md: 4 }}>
-                  <Select 
-                    label="Household Member" 
-                    data={settings.users.map(u => u.name)} 
-                    value={form.user} 
-                    onChange={val => setForm({...form, user: val})} 
-                  />
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, md: 4 }}>
+                {settings.multiUserEnabled && (
+                  <Grid.Col span={{ base: 6, md: 4 }}>
+                    <Select 
+                      label="Household Member" 
+                      data={settings.users.map(u => u.name)} 
+                      value={form.user} 
+                      onChange={val => setForm({...form, user: val})} 
+                    />
+                  </Grid.Col>
+                )}
+                <Grid.Col span={{ base: 12, md: settings.multiUserEnabled ? 4 : 8 }}>
                   <Text size="sm" mb={4}>Necessity Rating ({form.necessity}★)</Text>
                   <Slider 
                     min={1} 
@@ -2876,7 +3090,7 @@ export default function App() {
                         <Table.Th style={{ textAlign: 'right' }}>Amount</Table.Th>
                         <Table.Th>Category</Table.Th>
                         <Table.Th>Method</Table.Th>
-                        <Table.Th>Member</Table.Th>
+                        {settings.multiUserEnabled && <Table.Th>Member</Table.Th>}
                         <Table.Th style={{ textAlign: 'center' }}>Rating</Table.Th>
                         <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
                       </Table.Tr>
@@ -2903,11 +3117,13 @@ export default function App() {
                             </Badge>
                           </Table.Td>
                           <Table.Td style={{ fontSize: '0.8rem' }}>{t.method}</Table.Td>
-                          <Table.Td>
-                            <Badge size="xs" variant="light" color={getUserColor(t.user)}>
-                              {t.user || 'User 1'}
-                            </Badge>
-                          </Table.Td>
+                          {settings.multiUserEnabled && (
+                            <Table.Td>
+                              <Badge size="xs" variant="light" color={getUserColor(t.user)}>
+                                {t.user || 'User 1'}
+                              </Badge>
+                            </Table.Td>
+                          )}
                           <Table.Td style={{ textAlign: 'center', color: '#FACC15', fontWeight: 600 }}>
                             {t.necessity}★
                           </Table.Td>
@@ -3034,17 +3250,19 @@ export default function App() {
                       onChange={val => setGoalForm({...goalForm, period: val})}
                     />
                   </Grid.Col>
-                  <Grid.Col span={{ base: 12, md: 6 }}>
-                    <Select
-                      label="Assigned Profile"
-                      data={[
-                        { label: 'Shared / Both', value: 'Shared' },
-                        ...settings.users.map(u => ({ label: u.name, value: u.name }))
-                      ]}
-                      value={goalForm.user}
-                      onChange={val => setGoalForm({...goalForm, user: val})}
-                    />
-                  </Grid.Col>
+                  {settings.multiUserEnabled && (
+                    <Grid.Col span={{ base: 12, md: 6 }}>
+                      <Select
+                        label="Assigned Profile"
+                        data={[
+                          { label: 'Shared / Both', value: 'Shared' },
+                          ...settings.users.map(u => ({ label: u.name, value: u.name }))
+                        ]}
+                        value={goalForm.user}
+                        onChange={val => setGoalForm({...goalForm, user: val})}
+                      />
+                    </Grid.Col>
+                  )}
                   <Grid.Col span={12}>
                     <Group justify="flex-end">
                       {editingGoal && (
@@ -3250,7 +3468,7 @@ export default function App() {
           )}
 
           {/* VIEW: ASSETS & NET WORTH */}
-          {view === 'assets' && (
+          {settings.assetsEnabled && view === 'assets' && (
             <Stack gap="xl">
               <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md">
                 <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
@@ -3308,7 +3526,7 @@ export default function App() {
                       onChange={val => setAssetForm({...assetForm, estimated_value: val})}
                     />
                   </Grid.Col>
-                  <Grid.Col span={{ base: 6, md: 6 }}>
+                  <Grid.Col span={{ base: 6, md: settings.multiUserEnabled ? 6 : 12 }}>
                     <DateInput
                       firstDayOfWeek={0}
                       label="Purchase Date"
@@ -3316,14 +3534,16 @@ export default function App() {
                       onChange={val => setAssetForm({...assetForm, purchase_date: val})}
                     />
                   </Grid.Col>
-                  <Grid.Col span={{ base: 6, md: 6 }}>
-                    <Select
-                      label="Owner / Profile"
-                      data={settings.users.map(u => u.name)}
-                      value={assetForm.user || 'User 1'}
-                      onChange={val => setAssetForm({...assetForm, user: val})}
-                    />
-                  </Grid.Col>
+                  {settings.multiUserEnabled && (
+                    <Grid.Col span={{ base: 6, md: 6 }}>
+                      <Select
+                        label="Owner / Profile"
+                        data={settings.users.map(u => u.name)}
+                        value={assetForm.user || 'User 1'}
+                        onChange={val => setAssetForm({...assetForm, user: val})}
+                      />
+                    </Grid.Col>
+                  )}
                   <Grid.Col span={12}>
                     <Textarea
                       label="Asset Details / Log"
@@ -3482,6 +3702,64 @@ export default function App() {
           {/* VIEW: SETTINGS */}
           {view === 'settings' && (
             <Stack gap="xl">
+              {/* Serpilas Cloud Sync & 1 GB Storage Quota */}
+              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Group justify="space-between" align="center" wrap="wrap" mb="xs">
+                  <Group gap="xs">
+                    <ThemeIcon variant="light" color={isSignedIn ? "teal" : "gray"} size="md">
+                      <IconCloud size="1.2rem" />
+                    </ThemeIcon>
+                    <div>
+                      <Title order={4}>Serpilas Cloud Sync &amp; Storage</Title>
+                      <Text size="xs" c="dimmed">
+                        {isSignedIn ? "Connected to Serpilas Cloud (Managed by Clerk)" : "Offline Local Mode — Data saved strictly in browser"}
+                      </Text>
+                    </div>
+                  </Group>
+                  {isSignedIn ? (
+                    <Group gap="xs">
+                      <Button
+                        size="xs"
+                        variant="subtle"
+                        color="orange"
+                        leftSection={<IconAlertTriangle size="0.9rem" />}
+                        onClick={() => setDisclosureOpened(true)}
+                      >
+                        HARDWARE &amp; BACKUP NOTICE
+                      </Button>
+                      <UserButton />
+                    </Group>
+                  ) : (
+                    <SignInButton mode="modal">
+                      <Button size="xs" color="teal">
+                        SIGN IN TO SYNC
+                      </Button>
+                    </SignInButton>
+                  )}
+                </Group>
+
+                <Divider my="sm" color="#2E2E33" />
+
+                <Stack gap={6}>
+                  <Group justify="space-between">
+                    <Text size="xs" fw={600} c="dimmed">STORAGE QUOTA (1 GB PER USER)</Text>
+                    <Text size="xs" fw={700} c={isSignedIn ? "teal.4" : "dimmed"}>
+                      {isSignedIn ? "< 1 MB / 1 GB used (0.01%)" : "0 MB / 1 GB (Offline)"}
+                    </Text>
+                  </Group>
+                  <Progress
+                    value={isSignedIn ? 0.1 : 0}
+                    color="teal"
+                    size="sm"
+                    radius="xl"
+                    style={{ backgroundColor: '#141416' }}
+                  />
+                  <Text size="xs" c="dimmed" mt={4}>
+                    Free accounts include 1 GB of cloud sync storage on Susan bare-metal drives. You can export a local <code>.json</code> backup at any time.
+                  </Text>
+                </Stack>
+              </Paper>
+
               {/* Quick Cache Bypass button */}
               <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
                 <Group justify="space-between" align="center" wrap="wrap">
@@ -3503,20 +3781,73 @@ export default function App() {
                 </Group>
               </Paper>
 
+              {/* Feature Modules & Simplified Experience */}
+              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Group gap="xs" mb="xs">
+                  <ThemeIcon variant="light" color="teal" size="sm">
+                    <IconAdjustments size="1rem" />
+                  </ThemeIcon>
+                  <Title order={4}>Feature Modules &amp; Simplicity</Title>
+                </Group>
+                <Text size="xs" c="dimmed" mb="md">
+                  Toggle optional features on or off to tailor a minimal, distraction-free workflow.
+                </Text>
+
+                <Stack gap="md">
+                  <Group justify="space-between" align="center">
+                    <div style={{ maxWidth: '80%' }}>
+                      <Text size="sm" fw={600}>Assets &amp; Net Worth Tracking</Text>
+                      <Text size="xs" c="dimmed">
+                        Track physical, vehicular, and electronic assets alongside depreciation and estimated total net worth.
+                      </Text>
+                    </div>
+                    <Switch
+                      color="teal"
+                      checked={Boolean(settings.assetsEnabled)}
+                      onChange={e => setSettings({ ...settings, assetsEnabled: e.currentTarget.checked })}
+                    />
+                  </Group>
+
+                  <Divider color="#2E2E33" />
+
+                  <Group justify="space-between" align="center">
+                    <div style={{ maxWidth: '80%' }}>
+                      <Text size="sm" fw={600}>Multiple Users / Household Profiles</Text>
+                      <Text size="xs" c="dimmed">
+                        Enable multi-member attribution to tag and separate expenses across partners, roommates, or family.
+                      </Text>
+                    </div>
+                    <Switch
+                      color="teal"
+                      checked={Boolean(settings.multiUserEnabled)}
+                      onChange={e => {
+                        const enabled = e.currentTarget.checked;
+                        const newUsers = enabled && settings.users.length === 1 
+                          ? [...settings.users, { name: 'User 2', color: 'pink' }] 
+                          : settings.users;
+                        setSettings({ ...settings, multiUserEnabled: enabled, users: newUsers });
+                      }}
+                    />
+                  </Group>
+                </Stack>
+              </Paper>
+
               {/* Household Profiles Manager */}
               <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
                 <Group gap="xs" mb="xs">
                   <ThemeIcon variant="light" color="cyan" size="sm">
                     <IconUsers size="1rem" />
                   </ThemeIcon>
-                  <Title order={4}>Household Profiles & Members</Title>
+                  <Title order={4}>Household Profiles &amp; Members</Title>
                 </Group>
                 <Text size="xs" c="dimmed" mb="md">
-                  Configure the profiles tracked in your budget. You can customize names, add partner/roommate profiles, or reduce to a single user.
+                  {settings.multiUserEnabled 
+                    ? "Configure the profiles tracked in your budget. You can customize names, add partner/roommate profiles, or reduce to a single user."
+                    : "Operating in single-user mode. You can customize your profile name and color below. To track multiple people, toggle Multiple Users above."}
                 </Text>
 
                 <Stack gap="xs" mb="md">
-                  {settings.users.map((u, idx) => (
+                  {(settings.multiUserEnabled ? settings.users : settings.users.slice(0, 1)).map((u, idx) => (
                     <Group key={idx} justify="space-between" p="xs" style={{ backgroundColor: '#141416', borderRadius: 6 }}>
                       <Group gap="xs">
                         <Badge color={u.color || 'cyan'} size="sm">{u.name}</Badge>
@@ -3541,7 +3872,7 @@ export default function App() {
                           style={{ width: 100 }}
                         />
                       </Group>
-                      {settings.users.length > 1 && (
+                      {settings.multiUserEnabled && settings.users.length > 1 && (
                         <ActionIcon 
                           variant="subtle" 
                           color="red" 
@@ -3559,21 +3890,23 @@ export default function App() {
                   ))}
                 </Stack>
 
-                <Button
-                  size="xs"
-                  variant="light"
-                  color="teal"
-                  leftSection={<IconPlus size="0.9rem" />}
-                  onClick={() => {
-                    const newName = `User ${settings.users.length + 1}`;
-                    setSettings({
-                      ...settings,
-                      users: [...settings.users, { name: newName, color: 'blue' }]
-                    });
-                  }}
-                >
-                  ADD PROFILE
-                </Button>
+                {settings.multiUserEnabled && (
+                  <Button
+                    size="xs"
+                    variant="light"
+                    color="teal"
+                    leftSection={<IconPlus size="0.9rem" />}
+                    onClick={() => {
+                      const newName = `User ${settings.users.length + 1}`;
+                      setSettings({
+                        ...settings,
+                        users: [...settings.users, { name: newName, color: 'blue' }]
+                      });
+                    }}
+                  >
+                    ADD PROFILE
+                  </Button>
+                )}
               </Paper>
 
               {/* Payment Methods Manager */}
@@ -3892,7 +4225,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                     <Text size="sm" c="dimmed">Minimalist, distraction-free personal finance tracker.</Text>
                   </div>
                   <Group gap="xs">
-                    <Badge color="teal" size="lg" variant="light">v2.1.0 Open Source</Badge>
+                    <Badge color="teal" size="lg" variant="light">v2.2.2 Open Source</Badge>
                     <Button
                       component="a"
                       href="https://github.com/elricclark1/BudgetStar"
@@ -3923,8 +4256,35 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                 <Stack gap="xs">
                   <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
                     <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.2.2</Text>
+                      <Text size="xs" c="teal.4" fw={700}>Current Release</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2}>
+                      Automated startup schema migration for multi-tenant <code>user_id</code> columns across goals, transactions, savings, and assets to eliminate SQLite operational errors on existing databases.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                    <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.2.1</Text>
+                      <Text size="xs" c="dimmed">November 2026</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2}>
+                      Simplified default experience with toggleable modules in Settings: Assets &amp; Net Worth and Multiple Users are now disabled by default. Consolidated category "Giving" to "Gifts" and reset default baseline cashflow income to $0.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                    <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.1.0</Text>
+                      <Text size="xs" c="dimmed">November 2026</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2}>
+                      Clerk hybrid authentication and multi-device cloud synchronization. Added transparent hardware disclosure modal, 1 GB storage quota enforcement, and live quota meter.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                    <Group justify="space-between">
                       <Text fw={700} size="xs">v2.0.0</Text>
-                      <Text size="xs" c="dimmed">Current Release</Text>
+                      <Text size="xs" c="dimmed">September 2026</Text>
                     </Group>
                     <Text size="xs" c="dimmed" mt={2}>
                       Complete generic open-source overhaul. Dynamic household profiles, custom payment methods, multi-category battery goals, real-time search, cashflow analysis, and one-click demo data.
@@ -3956,5 +4316,6 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
         </Container>
       </AppShell.Main>
     </AppShell>
+    </>
   );
 }

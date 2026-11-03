@@ -1,3 +1,4 @@
+import os
 import datetime
 import random
 from fastapi import FastAPI, Depends, HTTPException, Query
@@ -5,6 +6,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import List, Optional
 import models, schemas
+import auth
+from auth import get_current_user_id, verify_storage_quota
 from database import SessionLocal, engine
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import date, timedelta
@@ -14,55 +17,77 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.1.0",
+    version="2.2.2",
     description="Clean, open-source personal finance, budgeting, and asset tracking API."
 )
 
+def run_schema_migrations():
+    """Ensure all required columns and indices exist on SQLite tables before any ORM operations."""
+    try:
+        with engine.connect() as conn:
+            # 1. user_id across all tables
+            tables = ['transactions', 'savings', 'savings_accounts', 'goals', 'recurrings', 'assets']
+            for table in tables:
+                cols = [row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()]
+                if cols and "user_id" not in cols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN user_id VARCHAR DEFAULT 'default'"))
+                    conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_user_id ON {table} (user_id)"))
+
+            # 2. Recurrings table columns
+            rec_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recurrings)")).fetchall()]
+            if rec_cols:
+                if "user" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN user VARCHAR DEFAULT 'User 1'"))
+                if "notes" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN notes VARCHAR"))
+                if "day" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN day VARCHAR"))
+
+            # 3. Transactions table columns
+            tx_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(transactions)")).fetchall()]
+            if tx_cols:
+                if "is_reimbursed" not in tx_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN is_reimbursed BOOLEAN DEFAULT 0"))
+                if "reimbursement_amount" not in tx_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN reimbursement_amount FLOAT DEFAULT 0.0"))
+
+            # 4. Assets table columns
+            asset_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(assets)")).fetchall()]
+            if asset_cols:
+                if "user" not in asset_cols:
+                    conn.execute(text("ALTER TABLE assets ADD COLUMN user VARCHAR DEFAULT 'User 1'"))
+
+            # 5. Goals table columns
+            goal_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(goals)")).fetchall()]
+            if goal_cols:
+                if "next_amount" not in goal_cols:
+                    conn.execute(text("ALTER TABLE goals ADD COLUMN next_amount FLOAT"))
+                if "effective_month" not in goal_cols:
+                    conn.execute(text("ALTER TABLE goals ADD COLUMN effective_month VARCHAR"))
+
+            conn.commit()
+            print("Database schema verified and migrations applied successfully.")
+    except Exception as mig_err:
+        print("Schema migration error:", mig_err)
+
 @app.on_event("startup")
 def startup_init():
+    # 1. Run migrations first before opening any ORM sessions
+    run_schema_migrations()
+
+    # 2. Open ORM session for initial data prepopulation
     db = SessionLocal()
     try:
         # Prepopulate default savings accounts if none exist
         if db.query(models.SavingsAccount).count() == 0:
             defaults = ["Emergency Fund", "Checking Account", "High-Yield Savings", "Investment Reserve"]
             for name in defaults:
-                db_acc = models.SavingsAccount(name=name, user="User 1")
+                db_acc = models.SavingsAccount(name=name, user="User 1", user_id="default")
                 db.add(db_acc)
             db.commit()
             print("Successfully prepopulated default savings accounts")
-
-        # Dynamic schema migrations for existing SQLite databases
-        try:
-            with engine.connect() as conn:
-                rec_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recurrings)")).fetchall()]
-                if "notes" not in rec_cols:
-                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN notes VARCHAR"))
-                if "day" not in rec_cols:
-                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN day VARCHAR"))
-
-                tx_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(transactions)")).fetchall()]
-                if "is_reimbursed" not in tx_cols:
-                    conn.execute(text("ALTER TABLE transactions ADD COLUMN is_reimbursed BOOLEAN DEFAULT 0"))
-                if "reimbursement_amount" not in tx_cols:
-                    conn.execute(text("ALTER TABLE transactions ADD COLUMN reimbursement_amount FLOAT DEFAULT 0.0"))
-
-                asset_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(assets)")).fetchall()]
-                if "user" not in asset_cols:
-                    conn.execute(text("ALTER TABLE assets ADD COLUMN user VARCHAR DEFAULT 'User 1'"))
-
-                # Migration: ensure goals table has next_amount and effective_month columns
-                goal_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(goals)")).fetchall()]
-                if "next_amount" not in goal_cols:
-                    conn.execute(text("ALTER TABLE goals ADD COLUMN next_amount FLOAT"))
-                if "effective_month" not in goal_cols:
-                    conn.execute(text("ALTER TABLE goals ADD COLUMN effective_month VARCHAR"))
-
-                conn.commit()
-        except Exception as mig_err:
-            print("Migration check notice:", mig_err)
-
     except Exception as e:
-        print("Startup initialization error:", e)
+        print("Startup data initialization error:", e)
     finally:
         db.close()
 
@@ -85,14 +110,43 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.1.0"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.2.2"}
+
+# --- User Storage Quota (1 GB) ---
+
+@app.get("/user/storage")
+def get_user_storage(user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    limit = auth.MAX_USER_STORAGE_BYTES
+    if not user_id:
+        return {
+            "authenticated": False,
+            "user_id": None,
+            "used_bytes": 0,
+            "limit_bytes": limit,
+            "limit_human": "1 GB",
+            "percent_used": 0.0
+        }
+    used_bytes = auth.get_user_storage_footprint(db, user_id)
+    return {
+        "authenticated": True,
+        "user_id": user_id,
+        "used_bytes": used_bytes,
+        "used_human": f"{used_bytes / (1024*1024):.2f} MB",
+        "limit_bytes": limit,
+        "limit_human": "1 GB",
+        "percent_used": round((used_bytes / limit) * 100, 4)
+    }
 
 # --- Transactions ---
 
 @app.post("/transactions/", response_model=schemas.Transaction)
-def create_transaction(transaction: schemas.TransactionCreate, db: Session = Depends(get_db)):
+def create_transaction(transaction: schemas.TransactionCreate, user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    uid = user_id or "default"
+    verify_storage_quota(db, uid, incoming_bytes=256)
     try:
-        db_transaction = models.Transaction(**transaction.dict())
+        data = transaction.dict()
+        data["user_id"] = uid
+        db_transaction = models.Transaction(**data)
         db.add(db_transaction)
         db.commit()
         db.refresh(db_transaction)
@@ -102,12 +156,17 @@ def create_transaction(transaction: schemas.TransactionCreate, db: Session = Dep
         raise HTTPException(status_code=500, detail=f"Failed to create transaction: {str(e)}")
 
 @app.post("/transactions/bulk_import")
-def bulk_import_transactions(req: schemas.BulkImportRequest, db: Session = Depends(get_db)):
+def bulk_import_transactions(req: schemas.BulkImportRequest, user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    uid = user_id or "default"
+    est_bytes = len(req.transactions) * 256
+    verify_storage_quota(db, uid, incoming_bytes=est_bytes)
     try:
         if req.mode == "overwrite":
-            db.query(models.Transaction).delete()
+            db.query(models.Transaction).filter(models.Transaction.user_id == uid).delete()
         for t in req.transactions:
-            db_transaction = models.Transaction(**t.dict())
+            data = t.dict()
+            data["user_id"] = uid
+            db_transaction = models.Transaction(**data)
             db.add(db_transaction)
         db.commit()
         return {"ok": True, "count": len(req.transactions), "mode": req.mode}
@@ -116,35 +175,49 @@ def bulk_import_transactions(req: schemas.BulkImportRequest, db: Session = Depen
         raise HTTPException(status_code=500, detail=f"Bulk import failed: {str(e)}")
 
 @app.post("/backup/restore")
-def restore_backup(backup: schemas.BackupRestoreRequest, db: Session = Depends(get_db)):
+def restore_backup(backup: schemas.BackupRestoreRequest, user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    uid = user_id or "default"
+    incoming_bytes = len(str(backup.dict()))
+    verify_storage_quota(db, uid, incoming_bytes=incoming_bytes)
     try:
         if backup.transactions is not None:
-            db.query(models.Transaction).delete()
+            db.query(models.Transaction).filter(models.Transaction.user_id == uid).delete()
             for t in backup.transactions:
-                db.add(models.Transaction(**t.dict()))
+                d = t.dict()
+                d["user_id"] = uid
+                db.add(models.Transaction(**d))
         if backup.goals is not None:
-            db.query(models.Goal).delete()
+            db.query(models.Goal).filter(models.Goal.user_id == uid).delete()
             for g in backup.goals:
                 g_data = g.dict()
+                g_data["user_id"] = uid
                 if isinstance(g_data.get("category"), list):
                     g_data["category"] = ", ".join(str(c).strip() for c in g_data["category"] if str(c).strip())
                 db.add(models.Goal(**g_data))
         if backup.recurrings is not None:
-            db.query(models.Recurring).delete()
+            db.query(models.Recurring).filter(models.Recurring.user_id == uid).delete()
             for r in backup.recurrings:
-                db.add(models.Recurring(**r.dict()))
+                d = r.dict()
+                d["user_id"] = uid
+                db.add(models.Recurring(**d))
         if backup.assets is not None:
-            db.query(models.Asset).delete()
+            db.query(models.Asset).filter(models.Asset.user_id == uid).delete()
             for a in backup.assets:
-                db.add(models.Asset(**a.dict()))
+                d = a.dict()
+                d["user_id"] = uid
+                db.add(models.Asset(**d))
         if backup.savings is not None:
-            db.query(models.Saving).delete()
+            db.query(models.Saving).filter(models.Saving.user_id == uid).delete()
             for s in backup.savings:
-                db.add(models.Saving(**s.dict()))
+                d = s.dict()
+                d["user_id"] = uid
+                db.add(models.Saving(**d))
         if backup.savings_accounts is not None:
-            db.query(models.SavingsAccount).delete()
+            db.query(models.SavingsAccount).filter(models.SavingsAccount.user_id == uid).delete()
             for sa in backup.savings_accounts:
-                db.add(models.SavingsAccount(**sa.dict()))
+                d = sa.dict()
+                d["user_id"] = uid
+                db.add(models.SavingsAccount(**d))
         db.commit()
         return {"ok": True, "detail": "Backup restored successfully to database"}
     except Exception as e:
@@ -152,8 +225,9 @@ def restore_backup(backup: schemas.BackupRestoreRequest, db: Session = Depends(g
         raise HTTPException(status_code=500, detail=f"Backup restore failed: {str(e)}")
 
 @app.get("/transactions/", response_model=List[schemas.Transaction])
-def read_transactions(skip: int = 0, limit: int = 10000, db: Session = Depends(get_db)):
-    return db.query(models.Transaction).order_by(models.Transaction.date.desc()).offset(skip).limit(limit).all()
+def read_transactions(skip: int = 0, limit: int = 10000, user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    uid = user_id or "default"
+    return db.query(models.Transaction).filter(models.Transaction.user_id == uid).order_by(models.Transaction.date.desc()).offset(skip).limit(limit).all()
 
 @app.get("/transactions/summary")
 def get_summary(start_date: Optional[date] = Query(None), end_date: Optional[date] = Query(None), db: Session = Depends(get_db)):
@@ -564,3 +638,44 @@ def reset_demo_data(db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database reset failed: {str(e)}")
+
+# --- Workshop Dispatches Subscription Endpoint ---
+
+@app.post("/dispatches/subscribe")
+def subscribe_dispatches(req: schemas.DispatchSubscribeRequest):
+    email = req.email.strip().lower()
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="A valid email address is required.")
+    
+    auth_db_path = "/app/auth_data/users.db"
+    import os
+    import sqlite3
+    from datetime import datetime
+    try:
+        os.makedirs(os.path.dirname(auth_db_path), exist_ok=True)
+        conn = sqlite3.connect(auth_db_path)
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                clerk_id TEXT PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                first_name TEXT,
+                newsletter_opt_in BOOLEAN DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        now = datetime.utcnow().isoformat()
+        clerk_id = f"sub_{int(datetime.utcnow().timestamp())}"
+        cursor.execute("""
+            INSERT INTO users (clerk_id, email, first_name, newsletter_opt_in, created_at, updated_at)
+            VALUES (?, ?, ?, 1, ?, ?)
+            ON CONFLICT(email) DO UPDATE SET
+                newsletter_opt_in = 1,
+                updated_at = excluded.updated_at;
+        """, (clerk_id, email, req.first_name, now, now))
+        conn.commit()
+        conn.close()
+        return {"ok": True, "message": "Successfully subscribed to Serpilas Workshop Dispatches."}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to record subscription: {str(e)}")

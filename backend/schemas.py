@@ -135,3 +135,7 @@ class BackupRestoreRequest(BaseModel):
     assets: Optional[List[AssetCreate]] = None
     savings: Optional[List[SavingCreate]] = None
     savings_accounts: Optional[List[SavingsAccountCreate]] = None
+
+class DispatchSubscribeRequest(BaseModel):
+    email: str
+    first_name: Optional[str] = None

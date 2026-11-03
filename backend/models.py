@@ -1,10 +1,11 @@
-from sqlalchemy import Column, Integer, String, Float, Date, CheckConstraint, Boolean
+from sqlalchemy import Column, Integer, String, Float, Date, CheckConstraint, Boolean, UniqueConstraint
 from database import Base
 
 class Transaction(Base):
     __tablename__ = "transactions"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, index=True, nullable=True, default="default")
     date = Column(Date, nullable=False)
     description = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
@@ -21,6 +22,7 @@ class Saving(Base):
     __tablename__ = "savings"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, index=True, nullable=True, default="default")
     date = Column(Date, nullable=False)
     amount = Column(Float, nullable=False)
     notes = Column(String, nullable=True)
@@ -31,13 +33,19 @@ class SavingsAccount(Base):
     __tablename__ = "savings_accounts"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False, unique=True)
+    user_id = Column(String, index=True, nullable=True, default="default")
+    name = Column(String, nullable=False, index=True)
     user = Column(String, nullable=False, default="User 1")
+
+    __table_args__ = (
+        UniqueConstraint('user_id', 'name', name='uix_user_account_name'),
+    )
 
 class Goal(Base):
     __tablename__ = "goals"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, index=True, nullable=True, default="default")
     category = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
     period = Column(String, nullable=False, default="month") # 'week' or 'month'
@@ -49,17 +57,20 @@ class Recurring(Base):
     __tablename__ = "recurrings"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, index=True, nullable=True, default="default")
     name = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
     category = Column(String, nullable=False)
     period = Column(String, nullable=False, default="month") # 'month', 'year', 'week'
     notes = Column(String, nullable=True)
     day = Column(String, nullable=True)
+    user = Column(String, nullable=False, default="User 1")
 
 class Asset(Base):
     __tablename__ = "assets"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, index=True, nullable=True, default="default")
     name = Column(String, nullable=False)
     purchase_date = Column(Date, nullable=False)
     purchase_price = Column(Float, nullable=False)
