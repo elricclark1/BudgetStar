@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.2.4] - 2026-11-07
+
+### Added
+- Integrated clickable version indicator under the primary BudgetStar header branding that routes directly to the Changelog & About view.
+- Added comprehensive Theme & Appearance customization panel in Settings featuring 6 curated Serpilas themes (Matte Charcoal, Deep Obsidian, Matte Graphite, Light Paper, Warm Amber, Muted Sage) and 7 accent color styles.
+- Added automated backend schema migration and REST endpoints (`GET /settings/`, `PUT /settings/`) to isolate and synchronize user settings.
+- Implemented bare-metal cloud synchronization for interface preferences and theme settings on authenticated Serpilas accounts.
+
+### Changed
+- Updated application settings model to persist and synchronize theme, accent color, and interface preferences across browser sessions and devices.
+- Refactored core layout, card surfaces, and modal dialogs to dynamically respond to chosen color schemes and contrast modes.
+
+---
+
 ## [v2.2.3] - 2026-11-02
 
 ### Changed

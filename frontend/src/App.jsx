@@ -37,7 +37,9 @@ import {
   Accordion,
   Alert,
   Pagination,
-  Switch
+  Switch,
+  Tooltip as MantineTooltip,
+  useMantineColorScheme
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useDisclosure, useDebouncedValue } from '@mantine/hooks'
@@ -78,7 +80,9 @@ import {
   IconCheck,
   IconDeviceFloppy,
   IconBrandGithub,
-  IconAdjustments
+  IconAdjustments,
+  IconShieldCheck,
+  IconPalette
 } from '@tabler/icons-react'
 import axios from 'axios'
 import { useAuth, SignedIn, SignedOut, SignInButton, UserButton } from '@clerk/clerk-react'
@@ -133,7 +137,88 @@ const parseGoalCategories = (cat) => {
   return [];
 };
 
-const ACCENT_COLOR = "#2DD4BF"; // Aquamarine
+const APP_VERSION = '2.2.4';
+
+const THEME_OPTIONS = [
+  {
+    id: 'terminal',
+    name: 'Matte Charcoal',
+    desc: 'Serpilas default dark matte finish',
+    colorScheme: 'dark',
+    canvas: '#121212',
+    surface: '#1E1E24',
+    border: '#2E2E33',
+    text: '#F4F4F5',
+    tag: 'Default'
+  },
+  {
+    id: 'obsidian',
+    name: 'Deep Obsidian',
+    desc: 'Pitch-dark ultra deep black for OLED',
+    colorScheme: 'dark',
+    canvas: '#0C0C0E',
+    surface: '#16161A',
+    border: '#24242C',
+    text: '#F4F4F5',
+    tag: 'OLED Black'
+  },
+  {
+    id: 'graphite',
+    name: 'Matte Graphite',
+    desc: 'Industrial studio gray with subtle borders',
+    colorScheme: 'dark',
+    canvas: '#18181B',
+    surface: '#27272A',
+    border: '#3F3F46',
+    text: '#F4F4F5',
+    tag: 'Studio'
+  },
+  {
+    id: 'paper',
+    name: 'Light Paper',
+    desc: 'High-contrast day mode inspired by E-Ink & Light Phone',
+    colorScheme: 'light',
+    canvas: '#F4F4F5',
+    surface: '#FFFFFF',
+    border: '#D4D4D8',
+    text: '#18181B',
+    tag: 'Day Mode'
+  },
+  {
+    id: 'amber',
+    name: 'Warm Amber',
+    desc: 'Vintage monochrome amber terminal aesthetic',
+    colorScheme: 'dark',
+    canvas: '#141311',
+    surface: '#1E1C18',
+    border: '#2D2A24',
+    text: '#F5F5F4',
+    tag: 'Amber'
+  },
+  {
+    id: 'sage',
+    name: 'Muted Sage',
+    desc: 'Organic forest slate with calming undertones',
+    colorScheme: 'dark',
+    canvas: '#111413',
+    surface: '#181D1B',
+    border: '#252E2A',
+    text: '#F2F5F4',
+    tag: 'Botanical'
+  }
+];
+
+const ACCENT_OPTIONS = [
+  { id: 'teal', name: 'Aquamarine', color: '#2DD4BF', mantineColor: 'teal' },
+  { id: 'emerald', name: 'Emerald Forest', color: '#34D399', mantineColor: 'teal' },
+  { id: 'cyan', name: 'Electric Cyan', color: '#38BDF8', mantineColor: 'cyan' },
+  { id: 'amber', name: 'Warm Amber', color: '#FBBF24', mantineColor: 'yellow' },
+  { id: 'orange', name: 'Rust Orange', color: '#FB923C', mantineColor: 'orange' },
+  { id: 'indigo', name: 'Slate Indigo', color: '#818CF8', mantineColor: 'indigo' },
+  { id: 'monochrome', name: 'Monochrome Steel', color: '#E4E4E7', mantineColor: 'gray' },
+];
+
+const ACCENT_COLOR = "#2DD4BF"; // Fallback aquamarine
 
 const isLivingOrUtilityCategory = (cat) => {
   if (!cat) return false;
@@ -251,6 +336,8 @@ export default function App() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [demoNotice, setDemoNotice] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const [syncStatus, setSyncStatus] = useState(null);
 
   // Clerk Authentication & Cloud Sync
   const { getToken, isSignedIn, isLoaded } = useAuth();
@@ -328,7 +415,10 @@ export default function App() {
       savingsEnabled: true,
       manualIncome: '0',
       paymentMethods: ['Credit Card', 'Debit Card', 'Cash', 'Bank Transfer', 'Mobile Pay', 'Online Service'],
-      customCategories: ['Groceries', 'Eat out', 'Fuel', 'Living/Utilities', 'Subscription', 'Fun', 'Clothing', 'Education', 'Transportation', 'Gifts', 'Personal Care', 'Travel Vacation', 'Income', 'Other']
+      customCategories: ['Groceries', 'Eat out', 'Fuel', 'Living/Utilities', 'Subscription', 'Fun', 'Clothing', 'Education', 'Transportation', 'Gifts', 'Personal Care', 'Travel Vacation', 'Income', 'Other'],
+      theme: 'terminal',
+      accentColor: 'teal',
+      accentColorHex: '#2DD4BF'
     };
     try {
       const saved = localStorage.getItem('budgetstar_settings');
@@ -342,6 +432,15 @@ export default function App() {
         }
         if (parsed.manualIncome === undefined || parsed.manualIncome === '3500') {
           parsed.manualIncome = '0';
+        }
+        if (!parsed.theme) {
+          parsed.theme = 'terminal';
+        }
+        if (!parsed.accentColor) {
+          parsed.accentColor = 'teal';
+        }
+        if (!parsed.accentColorHex) {
+          parsed.accentColorHex = '#2DD4BF';
         }
         // If single-user mode and user had the old default User 1 & User 2, prune to 1 user
         if (!parsed.multiUserEnabled && parsed.users && parsed.users.length === 2 && parsed.users[0]?.name === 'User 1' && parsed.users[1]?.name === 'User 2') {
@@ -367,6 +466,79 @@ export default function App() {
     }
     return defaultSettings;
   });
+
+  const activeAccent = ACCENT_OPTIONS.find(a => a.id === settings.accentColor)?.color || '#2DD4BF';
+  const ACCENT_COLOR = activeAccent;
+
+  // Cloud Synchronization for Settings & Interface Preferences
+  const syncSettingsToCloud = async (newSettings) => {
+    if (isStandalone || !isSignedIn) return;
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      await axios.put(`${baseUrl}/api/settings/`, newSettings);
+      setSyncStatus("Saved & Synced");
+      setTimeout(() => setSyncStatus(null), 2500);
+    } catch (err) {
+      console.warn("Failed to sync settings with Serpilas cloud:", err);
+    }
+  };
+
+  const fetchSettings = async () => {
+    if (isStandalone || !isSignedIn) return;
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const res = await axios.get(`${baseUrl}/api/settings/`);
+      if (res.data && typeof res.data === 'object' && Object.keys(res.data).length > 0) {
+        setSettings(prev => {
+          const merged = { ...prev, ...res.data };
+          localStorage.setItem('budgetstar_settings', JSON.stringify(merged));
+          return merged;
+        });
+      } else {
+        await axios.put(`${baseUrl}/api/settings/`, settings);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch account settings, falling back to local:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (isSignedIn && isLoaded) {
+      fetchSettings();
+    }
+  }, [isSignedIn, isLoaded]);
+
+  // Synchronize CSS custom properties and Mantine color scheme on theme/accent changes
+  useEffect(() => {
+    const activeTheme = THEME_OPTIONS.find(t => t.id === settings.theme) || THEME_OPTIONS[0];
+    document.documentElement.setAttribute('data-theme', activeTheme.id);
+    const currAccent = ACCENT_OPTIONS.find(a => a.id === settings.accentColor) || ACCENT_OPTIONS[0];
+    document.documentElement.style.setProperty('--app-accent', currAccent.color);
+    if (colorScheme !== activeTheme.colorScheme) {
+      setColorScheme(activeTheme.colorScheme);
+    }
+  }, [settings.theme, settings.accentColor]);
+
+  const handleThemeChange = (themeId) => {
+    const activeTheme = THEME_OPTIONS.find(t => t.id === themeId) || THEME_OPTIONS[0];
+    const newSettings = { ...settings, theme: themeId };
+    setSettings(newSettings);
+    localStorage.setItem('budgetstar_settings', JSON.stringify(newSettings));
+    document.documentElement.setAttribute('data-theme', themeId);
+    if (colorScheme !== activeTheme.colorScheme) {
+      setColorScheme(activeTheme.colorScheme);
+    }
+    syncSettingsToCloud(newSettings);
+  };
+
+  const handleAccentChange = (accentId) => {
+    const currAccent = ACCENT_OPTIONS.find(a => a.id === accentId) || ACCENT_OPTIONS[0];
+    const newSettings = { ...settings, accentColor: accentId, accentColorHex: currAccent.color };
+    setSettings(newSettings);
+    localStorage.setItem('budgetstar_settings', JSON.stringify(newSettings));
+    document.documentElement.style.setProperty('--app-accent', currAccent.color);
+    syncSettingsToCloud(newSettings);
+  };
 
   useEffect(() => {
     localStorage.setItem('budgetstar_settings', JSON.stringify(settings));
@@ -1232,7 +1404,7 @@ export default function App() {
   // Full Backup & Restore Handlers (JSON: Configurations + Database Records)
   const handleExportJSON = () => {
     const backupData = {
-      version: '2.2.3',
+      version: APP_VERSION,
       application: 'BudgetStar',
       exported_at: new Date().toISOString(),
       settings: settings,
@@ -1268,6 +1440,13 @@ export default function App() {
           const newSettings = { ...settings, ...data.settings };
           setSettings(newSettings);
           setLocalData('budgetstar_settings', newSettings);
+          if (newSettings.theme) {
+            document.documentElement.setAttribute('data-theme', newSettings.theme);
+          }
+          if (newSettings.accentColorHex) {
+            document.documentElement.style.setProperty('--app-accent', newSettings.accentColorHex);
+          }
+          syncSettingsToCloud(newSettings);
         }
 
         // 2. Restore Transactions
@@ -1913,7 +2092,7 @@ export default function App() {
             styles={{ label: { fontWeight: 600 } }}
           />
           <NavLink
-            label="About"
+            label="About & Changelog"
             leftSection={<IconInfoCircle size="1.1rem" />}
             active={view === 'info'}
             onClick={() => { setView('info'); if (mobileOpened) closeMobile(); }}
@@ -2120,9 +2299,9 @@ export default function App() {
       }}
       padding="md"
       styles={{
-        main: { backgroundColor: '#121212', color: '#F4F4F5', minHeight: '100vh' },
-        navbar: { backgroundColor: '#18181B', borderRight: '1px solid #27272A' },
-        header: { backgroundColor: '#18181B', borderBottom: '1px solid #27272A' }
+        main: { backgroundColor: 'var(--app-bg-canvas)', color: 'var(--app-text)', minHeight: '100vh' },
+        navbar: { backgroundColor: 'var(--app-bg-navbar)', borderRight: '1px solid var(--app-border-subtle)' },
+        header: { backgroundColor: 'var(--app-bg-header)', borderBottom: '1px solid var(--app-border-subtle)' }
       }}
     >
       <AppShell.Header px="md" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -2130,20 +2309,79 @@ export default function App() {
           <Burger opened={mobileOpened} onClick={toggleMobile} hiddenFrom="sm" size="sm" color="white" />
           <Group 
             gap="xs" 
-            style={{ cursor: 'pointer', userSelect: 'none' }} 
-            onClick={() => {
-              if (settings.multiUserEnabled) cycleUser();
-              setView('dashboard');
-              if (mobileOpened) closeMobile();
-            }}
-            title={settings.multiUserEnabled ? "Tap to view dashboard / cycle profile" : "BudgetStar Dashboard"}
+            style={{ userSelect: 'none' }}
+            align="center"
           >
-            <ThemeIcon variant="light" color="teal" size="md">
+            <ThemeIcon 
+              variant="light" 
+              color={settings.accentColor || "teal"} 
+              size="md"
+              style={{ cursor: 'pointer' }}
+              onClick={() => {
+                if (settings.multiUserEnabled) cycleUser();
+                setView('dashboard');
+                if (mobileOpened) closeMobile();
+              }}
+              title={settings.multiUserEnabled ? "Tap to view dashboard / cycle profile" : "BudgetStar Dashboard"}
+            >
               <IconWallet size="1.2rem" />
             </ThemeIcon>
-            <Title order={3} style={{ color: getTitleColor(), transition: 'color 0.2s ease', letterSpacing: '-0.5px' }}>
-              BudgetStar
-            </Title>
+            <Box style={{ display: 'flex', flexDirection: 'column', lineHeight: 1 }}>
+              <Title 
+                order={3} 
+                style={{ 
+                  color: getTitleColor(), 
+                  transition: 'color 0.2s ease', 
+                  letterSpacing: '-0.5px',
+                  cursor: 'pointer',
+                  lineHeight: 1.15
+                }}
+                onClick={() => {
+                  if (settings.multiUserEnabled) cycleUser();
+                  setView('dashboard');
+                  if (mobileOpened) closeMobile();
+                }}
+                title={settings.multiUserEnabled ? "Tap to view dashboard / cycle profile" : "BudgetStar Dashboard"}
+              >
+                BudgetStar
+              </Title>
+              <Box
+                component="button"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setView('info');
+                  if (mobileOpened) closeMobile();
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  margin: 0,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  width: 'fit-content'
+                }}
+                title="View Changelog (v2.2.4)"
+                aria-label="View Changelog (v2.2.4)"
+              >
+                <Text
+                  size="10px"
+                  ff="monospace"
+                  c="dimmed"
+                  className="budgetstar-version-link"
+                  style={{
+                    letterSpacing: '0.5px',
+                    fontWeight: 600,
+                    lineHeight: 1
+                  }}
+                >
+                  v2.2.4
+                </Text>
+              </Box>
+            </Box>
           </Group>
         </Group>
 
@@ -2211,7 +2449,15 @@ export default function App() {
                   avatarBox: { width: 28, height: 28 }
                 }
               }}
-            />
+            >
+              <UserButton.MenuItems>
+                <UserButton.Link
+                  label="Serpilas Account & Quota"
+                  href="https://serpilas.com/account"
+                  labelIcon={<IconShieldCheck size={16} />}
+                />
+              </UserButton.MenuItems>
+            </UserButton>
           </SignedIn>
         </Group>
       </AppShell.Header>
@@ -2232,7 +2478,7 @@ export default function App() {
 
           {/* Quick Expense Entry Drawer / Collapse */}
           <Collapse in={opened}>
-            <Paper p="md" mb="xl" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+            <Paper p="md" mb="xl" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
               <Group justify="space-between" mb="sm">
                 <Text fw={700} size="sm">{editingId ? 'Edit Transaction' : 'Log New Expense'}</Text>
                 <ActionIcon variant="subtle" color="gray" onClick={toggleForm}><IconX size="1rem" /></ActionIcon>
@@ -2348,7 +2594,7 @@ export default function App() {
             <Stack gap="xl">
               {/* Top 5 Metrics Overview */}
               <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing={{ base: 'xs', sm: 'md' }}>
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <Text size="xs" c="dimmed" fw={700}>TOTAL SPEND</Text>
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4}>
                     ${stats.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2356,7 +2602,7 @@ export default function App() {
                   <Text size="xs" c="dimmed">total spent for selected time period</Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <Text size="xs" c="dimmed" fw={700}>SPENT THIS MONTH</Text>
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4}>
                     ${stats.spentThisMonth.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2364,7 +2610,7 @@ export default function App() {
                   <Text size="xs" c="dimmed">current month to date</Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <Text size="xs" c="dimmed" fw={700}>MONTHLY PACE</Text>
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4} c={stats.past3MonthsAvg > 0 ? (stats.pacePercent <= 100 ? "green.4" : "red.4") : "dimmed"}>
                     {stats.past3MonthsAvg > 0 ? `${stats.pacePercent.toFixed(0)}%` : '—'}
@@ -2374,7 +2620,7 @@ export default function App() {
                   </Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <Text size="xs" c="dimmed" fw={700}>AVG. / MONTH</Text>
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4}>
                     ${stats.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2382,7 +2628,7 @@ export default function App() {
                   <Text size="xs" c="dimmed">monthly avg for selected period</Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <Text size="xs" c="dimmed" fw={700}>DAILY PACE LIMIT</Text>
                   <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4} c={stats.past3MonthsAvg > 0 ? (stats.maxDailyRemaining >= stats.actualDailyAvg ? "green.4" : "red.4") : "dimmed"}>
                     {stats.past3MonthsAvg > 0 ? `$${stats.maxDailyRemaining.toFixed(2)}/d` : '—'}
@@ -2416,7 +2662,7 @@ export default function App() {
                 </Group>
 
                 {goals.length === 0 ? (
-                  <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', textAlign: 'center' }}>
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', textAlign: 'center' }}>
                     <Text size="sm" c="dimmed">No budget goals defined yet.</Text>
                     <Button size="xs" variant="light" color="teal" mt="xs" onClick={() => setView('goals')}>
                       CREATE FIRST GOAL
@@ -2457,7 +2703,7 @@ export default function App() {
                       const batteryColor = isOver ? 'red' : getBatteryColor(batteryLevel);
 
                       return (
-                        <Paper key={g.id} p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                        <Paper key={g.id} p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                           <Group justify="space-between" align="center" mb="xs">
                             <Text fw={700} size="sm" truncate>
                               {g.category}
@@ -2516,7 +2762,7 @@ export default function App() {
                             radius="xl"
                             striped={isOver}
                             animated={isOver}
-                            styles={{ root: { backgroundColor: '#141416' } }}
+                            styles={{ root: { backgroundColor: 'var(--app-bg-elevated)' } }}
                           />
 
                           {isOver ? (
@@ -2543,7 +2789,7 @@ export default function App() {
               {/* Dashboard Analytics Grid: Spending by Category & Monthly Trend */}
               <Grid>
                 <Grid.Col span={{ base: 12, md: 6 }}>
-                  <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', height: 480 }}>
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', height: 480 }}>
                     <Group justify="space-between" mb="md" align="center">
                       <Title order={4}>Spending by Category</Title>
                       <SegmentedControl
@@ -2555,7 +2801,7 @@ export default function App() {
                         value={categoryChartView}
                         onChange={setCategoryChartView}
                         styles={{
-                          root: { backgroundColor: '#141416', border: '1px solid #27272A' },
+                          root: { backgroundColor: 'var(--app-bg-elevated)', border: '1px solid #27272A' },
                           indicator: { backgroundColor: ACCENT_COLOR }
                         }}
                       />
@@ -2576,7 +2822,7 @@ export default function App() {
                               label={renderCustomizedLabel}
                             >
                               {chartData.pieData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name)} stroke="#1E1E24" />
+                                <Cell key={`cell-${index}`} fill={getCategoryColor(entry.name)} stroke="var(--app-bg-surface)" />
                               ))}
                             </Pie>
                             <Tooltip 
@@ -2607,7 +2853,7 @@ export default function App() {
                 </Grid.Col>
 
                 <Grid.Col span={{ base: 12, md: 6 }}>
-                  <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33', height: 480 }}>
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', height: 480 }}>
                     <Group justify="space-between" align="flex-start" mb="xs" wrap="wrap" gap="xs">
                       <div>
                         <Title order={4}>Monthly Trend</Title>
@@ -2689,7 +2935,7 @@ export default function App() {
           {view === 'trends' && (
             <Stack gap="xl">
               {/* Monthly Cashflow Comparison */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">Monthly Income vs. Spending Comparison</Title>
                 <Box style={{ height: 320, width: '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
@@ -2706,7 +2952,7 @@ export default function App() {
               </Paper>
 
               {/* Necessity Spreadsheet Table */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" align="center" mb="md">
                   <div>
                     <Group gap="xs">
@@ -2729,9 +2975,9 @@ export default function App() {
                     withTableBorder 
                     withColumnBorders
                     styles={{
-                      table: { backgroundColor: '#141416' },
-                      th: { backgroundColor: '#1E1E24', color: '#FFFFFF', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid #2E2E33' },
-                      td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: '#27272A' }
+                      table: { backgroundColor: 'var(--app-bg-elevated)' },
+                      th: { backgroundColor: 'var(--app-bg-surface)', color: '#FFFFFF', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid #2E2E33' },
+                      td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: 'var(--app-border-subtle)' }
                     }}
                   >
                     <Table.Thead>
@@ -2819,7 +3065,7 @@ export default function App() {
           {view === 'cashflow' && (
             <Stack gap="xl">
               <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md">
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>TOTAL INCOME</Text>
                   <Text size="xl" fw={800} c="teal.4" mt="xs">
                     ${incomeStats.grossIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2829,7 +3075,7 @@ export default function App() {
                   </Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>TOTAL LIVING EXPENSES</Text>
                   <Text size="xl" fw={800} c="orange.4" mt="xs">
                     ${incomeStats.livingSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2839,7 +3085,7 @@ export default function App() {
                   </Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>NET CASHFLOW / SURPLUS</Text>
                   <Text size="xl" fw={800} c={incomeStats.netSavings >= 0 ? "green.4" : "red.4"} mt="xs">
                     ${incomeStats.netSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2847,7 +3093,7 @@ export default function App() {
                   <Text size="xs" c="dimmed" mt={4}>Remaining income after expenses</Text>
                 </Paper>
 
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>SAVINGS RATE</Text>
                   <Text size="xl" fw={800} c={incomeStats.savingsRate >= 20 ? "green.4" : "teal.4"} mt="xs">
                     {incomeStats.savingsRate.toFixed(1)}%
@@ -2858,7 +3104,7 @@ export default function App() {
 
               {/* Optional Giving / Tithing Planner if enabled */}
               {settings.tithingEnabled && (
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Title order={4} mb="xs">Giving & Income Inference Model</Title>
                   <Text size="xs" c="dimmed" mb="md">
                     Calculates gross income and take-home net based on charitable contributions and percentage donations.
@@ -2892,7 +3138,7 @@ export default function App() {
               )}
 
               {/* Reimbursed Transactions Table */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" mb="md">
                   <Title order={4}>Reimbursed Expenses Log</Title>
                   <Badge variant="light" color="teal">{reimbursedTransactions.length} Reimbursed Items</Badge>
@@ -2948,7 +3194,7 @@ export default function App() {
           {/* VIEW: PURCHASE LOG */}
           {view === 'log' && (
             <Stack gap="md">
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="sm">
                   <Group align="center" gap="xs">
                     <Title order={4}>Purchase Log</Title>
@@ -3000,7 +3246,7 @@ export default function App() {
                         { label: 'Reimbursed (Reimbursed First)', value: 'reimbursed-desc' },
                         { label: 'Reimbursed (Not Reimbursed First)', value: 'reimbursed-asc' }
                       ]}
-                      styles={{ input: { backgroundColor: '#141416', border: '1px solid #27272A' } }}
+                      styles={{ input: { backgroundColor: 'var(--app-bg-elevated)', border: '1px solid #27272A' } }}
                     />
                     <Button 
                       variant="outline" 
@@ -3059,9 +3305,9 @@ export default function App() {
                     highlightOnHover 
                     withTableBorder
                     styles={{
-                      table: { backgroundColor: '#141416' },
-                      th: { backgroundColor: '#1E1E24', color: '#FFFFFF', padding: '8px 12px' },
-                      td: { padding: '8px 12px', borderColor: '#27272A' }
+                      table: { backgroundColor: 'var(--app-bg-elevated)' },
+                      th: { backgroundColor: 'var(--app-bg-surface)', color: '#FFFFFF', padding: '8px 12px' },
+                      td: { padding: '8px 12px', borderColor: 'var(--app-border-subtle)' }
                     }}
                   >
                     <Table.Thead>
@@ -3178,7 +3424,7 @@ export default function App() {
           {/* VIEW: BUDGET GOALS */}
           {view === 'goals' && (
             <Stack gap="xl">
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">{editingGoal ? 'Edit Budget Goal' : 'Create Budget Goal'}</Title>
                 <Grid>
                   <Grid.Col span={{ base: 12, md: editingGoal ? 5 : 6 }}>
@@ -3287,7 +3533,7 @@ export default function App() {
                   const historicalAvg = g.period === 'week' ? (total12Mo / 52) : (total12Mo / 12);
 
                   return (
-                    <Paper key={g.id} p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                    <Paper key={g.id} p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                       <Group justify="space-between" align="center" mb="xs">
                         <Text fw={700} size="sm">{g.category}</Text>
                         <Group gap={6}>
@@ -3341,7 +3587,7 @@ export default function App() {
           {/* VIEW: RECURRING EXPENSES / SUBSCRIPTIONS */}
           {view === 'recurrings' && (
             <Stack gap="xl">
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">{editingRecurring ? 'Edit Recurring Expense' : 'Add Recurring Subscription'}</Title>
                 <Grid>
                   <Grid.Col span={{ base: 12, md: 4 }}>
@@ -3411,7 +3657,7 @@ export default function App() {
 
               <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="md">
                 {recurrings.map(r => (
-                  <Paper key={r.id} p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                  <Paper key={r.id} p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                     <Group justify="space-between" align="flex-start" mb="xs">
                       <div>
                         <Text fw={700} size="sm">{r.name}</Text>
@@ -3423,7 +3669,7 @@ export default function App() {
                     </Group>
                     {r.day && <Text size="xs" c="dimmed">Charge day: {r.day}</Text>}
                     {r.notes && <Text size="xs" c="dimmed" mt={4}>{r.notes}</Text>}
-                    <Divider my="sm" color="#27272A" />
+                    <Divider my="sm" color="var(--app-border-subtle)" />
                     <Group justify="flex-end" gap="xs">
                       <ActionIcon variant="subtle" color="blue" size="sm" onClick={() => {
                         setEditingRecurring(r);
@@ -3452,35 +3698,35 @@ export default function App() {
           {settings.assetsEnabled && view === 'assets' && (
             <Stack gap="xl">
               <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md">
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>TOTAL ASSET VALUE</Text>
                   <Text size="xl" fw={800} c="teal.4" mt="xs">
                     ${assetTotals.totalCurrent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </Text>
                   <Text size="xs" c="dimmed" mt={4}>Current estimated valuation</Text>
                 </Paper>
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>PURCHASE COST</Text>
                   <Text size="xl" fw={800} mt="xs">
                     ${assetTotals.totalPurchase.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </Text>
                   <Text size="xs" c="dimmed" mt={4}>Initial acquisition cost</Text>
                 </Paper>
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>VALUE CHANGE</Text>
                   <Text size="xl" fw={800} c={assetTotals.change >= 0 ? "green.4" : "orange.4"} mt="xs">
                     {assetTotals.change >= 0 ? '+' : ''}${assetTotals.change.toFixed(2)}
                   </Text>
                   <Text size="xs" c="dimmed" mt={4}>{assetTotals.changePercent.toFixed(1)}% total change</Text>
                 </Paper>
-                <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>TRACKED ASSETS</Text>
                   <Text size="xl" fw={800} mt="xs">{assets.length}</Text>
                   <Text size="xs" c="dimmed" mt={4}>Physical & electronic items</Text>
                 </Paper>
               </SimpleGrid>
 
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">{editingAsset ? 'Edit Asset' : 'Log New Asset'}</Title>
                 <Grid>
                   <Grid.Col span={{ base: 12, md: 6 }}>
@@ -3553,7 +3799,7 @@ export default function App() {
 
               <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="md">
                 {assets.map(a => (
-                  <Paper key={a.id} p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+                  <Paper key={a.id} p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                     <Group justify="space-between" align="flex-start" mb="xs">
                       <div>
                         <Text fw={700} size="sm">{a.name}</Text>
@@ -3565,7 +3811,7 @@ export default function App() {
                     </Group>
                     <Text size="xs" c="dimmed">Purchase Cost: ${a.purchase_price.toFixed(2)} ({a.purchase_date})</Text>
                     {a.description && <Text size="xs" c="dimmed" mt={4}>{a.description}</Text>}
-                    <Divider my="sm" color="#27272A" />
+                    <Divider my="sm" color="var(--app-border-subtle)" />
                     <Group justify="flex-end" gap="xs">
                       <ActionIcon variant="subtle" color="blue" size="sm" onClick={() => {
                         setEditingAsset(a);
@@ -3594,7 +3840,7 @@ export default function App() {
           {/* VIEW: SAVINGS */}
           {view === 'savings' && (
             <Stack gap="xl">
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">Record Savings Account Balance</Title>
                 <Grid>
                   <Grid.Col span={{ base: 12, md: 4 }}>
@@ -3684,7 +3930,7 @@ export default function App() {
           {view === 'settings' && (
             <Stack gap="xl">
               {/* Serpilas Cloud Sync & 1 GB Storage Quota */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" align="center" wrap="wrap" mb="xs">
                   <Group gap="xs">
                     <ThemeIcon variant="light" color={isSignedIn ? "teal" : "gray"} size="md">
@@ -3708,7 +3954,15 @@ export default function App() {
                       >
                         HARDWARE &amp; BACKUP NOTICE
                       </Button>
-                      <UserButton />
+                      <UserButton>
+                        <UserButton.MenuItems>
+                          <UserButton.Link
+                            label="Serpilas Account & Quota"
+                            href="https://serpilas.com/account"
+                            labelIcon={<IconShieldCheck size={16} />}
+                          />
+                        </UserButton.MenuItems>
+                      </UserButton>
                     </Group>
                   ) : (
                     <SignInButton mode="modal">
@@ -3719,7 +3973,7 @@ export default function App() {
                   )}
                 </Group>
 
-                <Divider my="sm" color="#2E2E33" />
+                <Divider my="sm" color="var(--app-border)" />
 
                 <Stack gap={6}>
                   <Group justify="space-between">
@@ -3733,7 +3987,7 @@ export default function App() {
                     color="teal"
                     size="sm"
                     radius="xl"
-                    style={{ backgroundColor: '#141416' }}
+                    style={{ backgroundColor: 'var(--app-bg-elevated)' }}
                   />
                   <Text size="xs" c="dimmed" mt={4}>
                     Free accounts include 1 GB of cloud sync storage on Susan bare-metal drives. You can export a local <code>.json</code> backup at any time.
@@ -3741,8 +3995,132 @@ export default function App() {
                 </Stack>
               </Paper>
 
+              {/* Theme & Appearance Customization (Synced with Account) */}
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                <Group justify="space-between" align="center" wrap="wrap" mb="xs">
+                  <Group gap="xs">
+                    <ThemeIcon variant="light" color={settings.accentColor || "teal"} size="md">
+                      <IconPalette size="1.2rem" />
+                    </ThemeIcon>
+                    <div>
+                      <Title order={4}>Theme &amp; Appearance</Title>
+                      <Text size="xs" c="dimmed">
+                        Personalize your website color scheme, contrast mode, and accent tones.
+                      </Text>
+                    </div>
+                  </Group>
+                  <Group gap="xs">
+                    {isSignedIn ? (
+                      <Badge size="xs" color="teal" variant="light" leftSection={<IconCheck size="0.8rem" />}>
+                        Synced to Account
+                      </Badge>
+                    ) : (
+                      <Badge size="xs" color="gray" variant="outline">
+                        Saved in Browser (Sign in to sync)
+                      </Badge>
+                    )}
+                    {syncStatus && (
+                      <Badge size="xs" color="teal" variant="filled">
+                        {syncStatus}
+                      </Badge>
+                    )}
+                  </Group>
+                </Group>
+
+                <Divider my="sm" color="var(--app-border-subtle)" />
+
+                {/* Base Themes Grid */}
+                <Text size="xs" fw={700} c="dimmed" mb="xs" style={{ letterSpacing: '0.5px' }}>
+                  COLOR SCHEME &amp; PALETTE
+                </Text>
+                <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="sm" mb="md">
+                  {THEME_OPTIONS.map((themeOpt) => {
+                    const isSelected = (settings.theme || 'terminal') === themeOpt.id;
+                    return (
+                      <Paper
+                        key={themeOpt.id}
+                        p="sm"
+                        withBorder
+                        className="budgetstar-theme-card"
+                        onClick={() => handleThemeChange(themeOpt.id)}
+                        style={{
+                          backgroundColor: themeOpt.surface,
+                          borderColor: isSelected ? activeAccent : themeOpt.border,
+                          borderWidth: isSelected ? 2 : 1,
+                          position: 'relative',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Group justify="space-between" align="center" mb={6}>
+                          <Group gap={6} align="center">
+                            <Box
+                              style={{
+                                width: 12,
+                                height: 12,
+                                borderRadius: 3,
+                                backgroundColor: themeOpt.canvas,
+                                border: `1px solid ${themeOpt.border}`
+                              }}
+                            />
+                            <Text fw={700} size="sm" style={{ color: themeOpt.text }}>
+                              {themeOpt.name}
+                            </Text>
+                          </Group>
+                          {isSelected ? (
+                            <Badge size="xs" color={settings.accentColor || 'teal'} variant="filled">
+                              Active
+                            </Badge>
+                          ) : (
+                            <Badge size="xs" variant="outline" style={{ color: themeOpt.text, borderColor: themeOpt.border }}>
+                              {themeOpt.tag}
+                            </Badge>
+                          )}
+                        </Group>
+                        <Text size="xs" style={{ color: themeOpt.id === 'paper' ? '#52525B' : '#9CA3AF', lineHeight: 1.4 }}>
+                          {themeOpt.desc}
+                        </Text>
+                        <Group gap={4} mt="xs">
+                          <Box style={{ flex: 1, height: 6, borderRadius: 2, backgroundColor: themeOpt.canvas }} />
+                          <Box style={{ flex: 1, height: 6, borderRadius: 2, backgroundColor: themeOpt.surface, border: `1px solid ${themeOpt.border}` }} />
+                          <Box style={{ width: 14, height: 6, borderRadius: 2, backgroundColor: isSelected ? activeAccent : '#2DD4BF' }} />
+                        </Group>
+                      </Paper>
+                    );
+                  })}
+                </SimpleGrid>
+
+                {/* Accent Color Swatches */}
+                <Divider my="sm" color="var(--app-border-subtle)" />
+                <Text size="xs" fw={700} c="dimmed" mb="xs" style={{ letterSpacing: '0.5px' }}>
+                  ACCENT TONE &amp; HIGHLIGHTS
+                </Text>
+                <Group gap="sm" wrap="wrap" mb="xs">
+                  {ACCENT_OPTIONS.map((accent) => {
+                    const isSelected = (settings.accentColor || 'teal') === accent.id;
+                    return (
+                      <MantineTooltip key={accent.id} label={accent.name} withArrow position="top">
+                        <Box
+                          className="budgetstar-accent-swatch"
+                          onClick={() => handleAccentChange(accent.id)}
+                          style={{
+                            backgroundColor: accent.color,
+                            boxShadow: isSelected ? `0 0 0 3px var(--app-bg-surface), 0 0 0 5px ${accent.color}` : 'none',
+                            transform: isSelected ? 'scale(1.08)' : 'scale(1)'
+                          }}
+                        >
+                          {isSelected && <IconCheck size="1rem" color={accent.id === 'monochrome' ? '#18181b' : '#ffffff'} stroke={3} />}
+                        </Box>
+                      </MantineTooltip>
+                    );
+                  })}
+                </Group>
+                <Text size="xs" c="dimmed" mt={4}>
+                  Selected palette and accent are saved locally and synced directly with your Serpilas account.
+                </Text>
+              </Paper>
+
               {/* Quick Cache Bypass button */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" align="center" wrap="wrap">
                   <div>
                     <Title order={4}>Refresh Application Cache</Title>
@@ -3763,7 +4141,7 @@ export default function App() {
               </Paper>
 
               {/* Feature Modules & Simplified Experience */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group gap="xs" mb="xs">
                   <ThemeIcon variant="light" color="teal" size="sm">
                     <IconAdjustments size="1rem" />
@@ -3789,7 +4167,7 @@ export default function App() {
                     />
                   </Group>
 
-                  <Divider color="#2E2E33" />
+                  <Divider color="var(--app-border)" />
 
                   <Group justify="space-between" align="center">
                     <div style={{ maxWidth: '80%' }}>
@@ -3814,7 +4192,7 @@ export default function App() {
               </Paper>
 
               {/* Household Profiles Manager */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group gap="xs" mb="xs">
                   <ThemeIcon variant="light" color="cyan" size="sm">
                     <IconUsers size="1rem" />
@@ -3829,7 +4207,7 @@ export default function App() {
 
                 <Stack gap="xs" mb="md">
                   {(settings.multiUserEnabled ? settings.users : settings.users.slice(0, 1)).map((u, idx) => (
-                    <Group key={idx} justify="space-between" p="xs" style={{ backgroundColor: '#141416', borderRadius: 6 }}>
+                    <Group key={idx} justify="space-between" p="xs" style={{ backgroundColor: 'var(--app-bg-elevated)', borderRadius: 6 }}>
                       <Group gap="xs">
                         <Badge color={u.color || 'cyan'} size="sm">{u.name}</Badge>
                         <TextInput
@@ -3891,7 +4269,7 @@ export default function App() {
               </Paper>
 
               {/* Payment Methods Manager */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group gap="xs" mb="xs">
                   <ThemeIcon variant="light" color="teal" size="sm">
                     <IconCreditCard size="1rem" />
@@ -3952,7 +4330,7 @@ export default function App() {
               </Paper>
 
               {/* Spending Categories Manager */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group gap="xs" mb="xs">
                   <ThemeIcon variant="light" color="orange" size="sm">
                     <IconTarget size="1rem" />
@@ -4024,7 +4402,7 @@ export default function App() {
               </Paper>
 
               {/* Income & Math Settings */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="xs">Income & Baseline Settings</Title>
                 <Grid>
                   <Grid.Col span={{ base: 12, md: 6 }}>
@@ -4053,13 +4431,13 @@ export default function App() {
               </Paper>
 
               {/* Sample Data & Database Management */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="xs">Data Management & Full Backups</Title>
                 <Text size="xs" c="dimmed" mb="md">
                   Export or restore your complete budget, including all custom household members, card names, custom categories, budget goals, subscriptions, assets, and transactions.
                 </Text>
                 
-                <Paper p="sm" mb="md" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                <Paper p="sm" mb="md" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                   <Text fw={700} size="xs" c="teal.4" mb={4}>COMPLETE BACKUP &amp; RESTORE (DATA + CONFIGS)</Text>
                   <Text size="xs" c="dimmed" mb="sm">
                     Downloads a single JSON file with all your personalized settings and transaction records. Perfect for moving your data between devices or keeping safe offline snapshots.
@@ -4141,7 +4519,7 @@ export default function App() {
               </Paper>
 
               {/* Comprehensive Financial Calculation & Math Guide */}
-              <Paper p="md" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" align="center" mb="xs">
                   <Title order={4} style={{ color: ACCENT_COLOR }}>Financial Calculation & Math Guide</Title>
                   <Badge color="teal" variant="light">Documentation</Badge>
@@ -4151,7 +4529,7 @@ export default function App() {
                 </Text>
 
                 <Stack gap="md">
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Text fw={700} size="xs" c="teal.4">1. Variable Spending Baseline (B)</Text>
                     <Code block mt={4} style={{ backgroundColor: '#09090B', color: '#A7F3D0', fontSize: '0.75rem' }}>
                       {`Baseline = (Month₁ + Month₂ + Month₃ Variable Spend) / 3\n* Excludes fixed Living/Utilities bills to prevent lump-sum pacing spikes`}
@@ -4161,7 +4539,7 @@ export default function App() {
                     </Text>
                   </Paper>
 
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Text fw={700} size="xs" c="teal.4">2. Daily Pace Limit & Target</Text>
                     <Code block mt={4} style={{ backgroundColor: '#09090B', color: '#A7F3D0', fontSize: '0.75rem' }}>
                       {`Daily Budget Target = Baseline / Total Days in Month\nRemaining Daily Limit = max(0, Baseline - Month-to-Date Variable Spend) / Remaining Days`}
@@ -4171,7 +4549,7 @@ export default function App() {
                     </Text>
                   </Paper>
 
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Text fw={700} size="xs" c="teal.4">3. Battery Budget Goals</Text>
                     <Code block mt={4} style={{ backgroundColor: '#09090B', color: '#A7F3D0', fontSize: '0.75rem' }}>
                       {`Battery % = max(0, 100 - (Current Spend / Budget Target) * 100)`}
@@ -4181,7 +4559,7 @@ export default function App() {
                     </Text>
                   </Paper>
 
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Text fw={700} size="xs" c="teal.4">4. Trailing Periods vs. Completed Months</Text>
                     <Code block mt={4} style={{ backgroundColor: '#09090B', color: '#A7F3D0', fontSize: '0.75rem' }}>
                       {`Trailing Periods (incl. current month): Start = N months ago (1st of month), End = End of Current Month
@@ -4196,17 +4574,17 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
             </Stack>
           )}
 
-          {/* VIEW: ABOUT */}
+          {/* VIEW: ABOUT & CHANGELOG */}
           {view === 'info' && (
             <Stack gap="xl">
-              <Paper p="xl" withBorder style={{ backgroundColor: '#1E1E24', borderColor: '#2E2E33' }}>
+              <Paper p="xl" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Group justify="space-between" align="center" mb="md" wrap="wrap">
                   <div>
-                    <Title order={3} style={{ color: ACCENT_COLOR, letterSpacing: '-0.5px' }}>About BudgetStar</Title>
+                    <Title order={3} style={{ color: ACCENT_COLOR, letterSpacing: '-0.5px' }}>About &amp; Changelog</Title>
                     <Text size="sm" c="dimmed">Minimalist, distraction-free personal finance tracker.</Text>
                   </div>
                   <Group gap="xs">
-                    <Badge color="teal" size="lg" variant="light">v2.2.3 Open Source</Badge>
+                    <Badge color={settings.accentColor || "teal"} size="lg" variant="light">v2.2.4 Open Source</Badge>
                     <Button
                       component="a"
                       href="https://github.com/elricclark1/BudgetStar"
@@ -4226,25 +4604,34 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                   BudgetStar is an independent digital workshop application built by Elric. Designed for self-hosters and families who value distraction-free utility, high legibility, and full ownership of their data.
                 </Text>
 
-                <Divider my="md" color="#27272A" />
+                <Divider my="md" color="var(--app-border-subtle)" />
 
                 <Title order={4} mb="xs">Operational Transparency</Title>
                 <Text size="xs" c="dimmed" mb="xl" style={{ lineHeight: 1.6 }}>
                   BudgetStar is vibe-coded with AI assistance, thoroughly human-tested, and self-hosted on real bare-metal hardware. AI automation enables solo builders to craft durable, high-quality, completely free tools without ads, venture capital, or paywalls.
                 </Text>
 
-                <Title order={4} mb="xs">Version History</Title>
+                <Title order={4} mb="xs">Version History &amp; Changelog</Title>
                 <Stack gap="xs">
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                    <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.2.4</Text>
+                      <Text size="xs" c="teal.4" fw={700}>Current Release</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2}>
+                      Added clickable version indicator under header branding that links directly to the changelog, website Theme &amp; Appearance settings panel with 6 curated Serpilas themes (Matte Charcoal, Deep Obsidian, Matte Graphite, Light Paper, Warm Amber, Muted Sage) and 7 accent styles, and bare-metal account synchronization for user interface preferences.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v2.2.3</Text>
-                      <Text size="xs" c="teal.4" fw={700}>Current Release</Text>
+                      <Text size="xs" c="dimmed">November 2026</Text>
                     </Group>
                     <Text size="xs" c="dimmed" mt={2}>
                       Layout refactor: removed redundant BudgetStar brand card from the sidebar navigation, establishing the top header as the singular anchor and cleanly aligning primary navigation items.
                     </Text>
                   </Paper>
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v2.2.2</Text>
                       <Text size="xs" c="dimmed">November 2026</Text>
@@ -4253,7 +4640,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                       Automated startup schema migration for multi-tenant <code>user_id</code> columns across goals, transactions, savings, and assets to eliminate SQLite operational errors on existing databases.
                     </Text>
                   </Paper>
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v2.2.1</Text>
                       <Text size="xs" c="dimmed">November 2026</Text>
@@ -4262,7 +4649,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                       Simplified default experience with toggleable modules in Settings: Assets &amp; Net Worth and Multiple Users are now disabled by default. Consolidated category "Giving" to "Gifts" and reset default baseline cashflow income to $0.
                     </Text>
                   </Paper>
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v2.1.0</Text>
                       <Text size="xs" c="dimmed">November 2026</Text>
@@ -4271,7 +4658,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                       Clerk hybrid authentication and multi-device cloud synchronization. Added transparent hardware disclosure modal, 1 GB storage quota enforcement, and live quota meter.
                     </Text>
                   </Paper>
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v2.0.0</Text>
                       <Text size="xs" c="dimmed">September 2026</Text>
@@ -4280,7 +4667,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                       Complete generic open-source overhaul. Dynamic household profiles, custom payment methods, multi-category battery goals, real-time search, cashflow analysis, and one-click demo data.
                     </Text>
                   </Paper>
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v1.5</Text>
                       <Text size="xs" c="dimmed">September 2026</Text>
@@ -4289,7 +4676,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                       Added multi-category goals, category necessity matrix, battery color progression, and charge date tracking.
                     </Text>
                   </Paper>
-                  <Paper p="xs" withBorder style={{ backgroundColor: '#141416', borderColor: '#27272A' }}>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
                       <Text fw={700} size="xs">v1.4</Text>
                       <Text size="xs" c="dimmed">August 2026</Text>

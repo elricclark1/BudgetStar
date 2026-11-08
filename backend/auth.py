@@ -37,13 +37,12 @@ def get_current_user_id(credentials: Optional[HTTPAuthorizationCredentials] = Se
     if not token:
         return None
 
-    # Development / Single-node bypass when no Clerk URL is configured yet
+    # Fail closed: reject unverified tokens if keys/JWKS are not configured
     if not CLERK_JWKS_URL and not CLERK_PEM_PUBLIC_KEY:
-        try:
-            unverified = jwt.decode(token, options={"verify_signature": False})
-            return unverified.get("sub", "anonymous_user")
-        except Exception:
-            return "anonymous_user"
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication server configuration error: Clerk keys not configured."
+        )
 
     try:
         if CLERK_JWKS_URL and jwks_client:
@@ -108,6 +107,9 @@ def get_user_storage_footprint(db, user_id: str) -> int:
         savs = db.query(models.Saving).filter(models.Saving.user_id == user_id).all()
         for s in savs:
             total += len(s.notes or "") + len(s.account_name or "") + 64
+        u_settings = db.query(models.UserSettings).filter(models.UserSettings.user_id == user_id).first()
+        if u_settings and u_settings.settings_json:
+            total += len(u_settings.settings_json.encode('utf-8')) + 64
     except Exception as e:
         print(f"Error calculating storage footprint: {e}")
     return total

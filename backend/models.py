@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Float, Date, CheckConstraint, Boolean, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Float, Date, CheckConstraint, Boolean, UniqueConstraint, DateTime, Text
+import datetime
 from database import Base
 
 class Transaction(Base):
@@ -78,3 +79,12 @@ class Asset(Base):
     description = Column(String, nullable=True)
     updated_at = Column(Date, nullable=False)
     user = Column(String, nullable=True, default="User 1")
+
+class UserSettings(Base):
+    __tablename__ = "user_settings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, unique=True, index=True, nullable=False, default="default")
+    settings_json = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+

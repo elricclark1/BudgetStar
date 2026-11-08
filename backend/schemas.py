@@ -129,6 +129,7 @@ class BulkImportRequest(BaseModel):
     transactions: List[TransactionCreate]
 
 class BackupRestoreRequest(BaseModel):
+    settings: Optional[dict] = None
     transactions: Optional[List[TransactionCreate]] = None
     goals: Optional[List[GoalCreate]] = None
     recurrings: Optional[List[RecurringCreate]] = None

@@ -7,11 +7,27 @@
     <link rel="apple-touch-icon" href="/favicon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="BudgetStar - Clean, open-source personal finance and budget tracking dashboard" />
-    <meta name="version" content="2.2.3" />
+    <meta name="version" content="2.2.4" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
-    <title>BudgetStar | Open-Source Personal Finance & Budget Tracker</title>
+    <title>BudgetStar v2.2.4 | Open-Source Personal Finance & Budget Tracker</title>
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('budgetstar_settings');
+          if (saved) {
+            var parsed = JSON.parse(saved);
+            if (parsed.theme) {
+              document.documentElement.setAttribute('data-theme', parsed.theme);
+            }
+            if (parsed.accentColorHex) {
+              document.documentElement.style.setProperty('--app-accent', parsed.accentColorHex);
+            }
+          }
+        } catch(e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

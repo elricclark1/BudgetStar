@@ -1,4 +1,222 @@
-/* Calendar styling for DateInput / DatePicker */
+/* ==========================================================================
+   Serpilas Theme System & CSS Variables
+   ========================================================================== */
+
+:root,
+[data-theme="terminal"] {
+  --app-bg-canvas: #121212;
+  --app-bg-navbar: #18181b;
+  --app-bg-header: #18181b;
+  --app-bg-surface: #1e1e24;
+  --app-bg-surface-hover: #26262d;
+  --app-bg-elevated: #141416;
+  --app-border: #2e2e33;
+  --app-border-subtle: #27272a;
+  --app-text: #f4f4f5;
+  --app-text-dimmed: #9ca3af;
+  --app-accent: #2dd4bf;
+  --app-card-radius: 6px;
+}
+
+[data-theme="obsidian"] {
+  --app-bg-canvas: #0c0c0e;
+  --app-bg-navbar: #121215;
+  --app-bg-header: #121215;
+  --app-bg-surface: #16161a;
+  --app-bg-surface-hover: #1e1e24;
+  --app-bg-elevated: #0f0f12;
+  --app-border: #24242c;
+  --app-border-subtle: #1d1d24;
+  --app-text: #f4f4f5;
+  --app-text-dimmed: #9ca3af;
+  --app-accent: #2dd4bf;
+  --app-card-radius: 6px;
+}
+
+[data-theme="graphite"] {
+  --app-bg-canvas: #18181b;
+  --app-bg-navbar: #222226;
+  --app-bg-header: #222226;
+  --app-bg-surface: #27272a;
+  --app-bg-surface-hover: #323236;
+  --app-bg-elevated: #1d1d20;
+  --app-border: #3f3f46;
+  --app-border-subtle: #323238;
+  --app-text: #f4f4f5;
+  --app-text-dimmed: #a1a1aa;
+  --app-accent: #2dd4bf;
+  --app-card-radius: 6px;
+}
+
+[data-theme="paper"] {
+  --app-bg-canvas: #f4f4f5;
+  --app-bg-navbar: #ffffff;
+  --app-bg-header: #ffffff;
+  --app-bg-surface: #ffffff;
+  --app-bg-surface-hover: #f0f0f2;
+  --app-bg-elevated: #f0f1f3;
+  --app-border: #d4d4d8;
+  --app-border-subtle: #e4e4e7;
+  --app-text: #18181b;
+  --app-text-dimmed: #52525b;
+  --app-accent: #0d9488;
+  --app-card-radius: 6px;
+}
+
+[data-theme="amber"] {
+  --app-bg-canvas: #141311;
+  --app-bg-navbar: #191815;
+  --app-bg-header: #191815;
+  --app-bg-surface: #1e1c18;
+  --app-bg-surface-hover: #262420;
+  --app-bg-elevated: #171512;
+  --app-border: #2d2a24;
+  --app-border-subtle: #262420;
+  --app-text: #f5f5f4;
+  --app-text-dimmed: #b5afa7;
+  --app-accent: #f59e0b;
+  --app-card-radius: 6px;
+}
+
+[data-theme="sage"] {
+  --app-bg-canvas: #111413;
+  --app-bg-navbar: #151a18;
+  --app-bg-header: #151a18;
+  --app-bg-surface: #181d1b;
+  --app-bg-surface-hover: #202724;
+  --app-bg-elevated: #141816;
+  --app-border: #252e2a;
+  --app-border-subtle: #1f2623;
+  --app-text: #f2f5f4;
+  --app-text-dimmed: #9db2a9;
+  --app-accent: #10b981;
+  --app-card-radius: 6px;
+}
+
+/* ==========================================================================
+   Global Resets, AppShell & Transitions
+   ========================================================================== */
+
+body {
+  background-color: var(--app-bg-canvas);
+  color: var(--app-text);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mantine-AppShell-main {
+  background-color: var(--app-bg-canvas) !important;
+  color: var(--app-text) !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mantine-AppShell-navbar {
+  background-color: var(--app-bg-navbar) !important;
+  border-right: 1px solid var(--app-border-subtle) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mantine-AppShell-header {
+  background-color: var(--app-bg-header) !important;
+  border-bottom: 1px solid var(--app-border-subtle) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+/* Modal overrides */
+.mantine-Modal-content {
+  background-color: var(--app-bg-surface) !important;
+  border: 1px solid var(--app-border) !important;
+  color: var(--app-text) !important;
+}
+
+.mantine-Modal-header {
+  background-color: var(--app-bg-surface) !important;
+  color: var(--app-text) !important;
+}
+
+/* Light Theme Paper Overrides */
+[data-theme="paper"] .mantine-TextInput-input,
+[data-theme="paper"] .mantine-Select-input,
+[data-theme="paper"] .mantine-NumberInput-input,
+[data-theme="paper"] .mantine-DateInput-input {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  color: #18181b !important;
+}
+
+[data-theme="paper"] .mantine-TextInput-input:focus,
+[data-theme="paper"] .mantine-Select-input:focus,
+[data-theme="paper"] .mantine-NumberInput-input:focus,
+[data-theme="paper"] .mantine-DateInput-input:focus {
+  border-color: var(--app-accent, #0d9488) !important;
+}
+
+[data-theme="paper"] .mantine-Table-table {
+  color: #18181b !important;
+}
+
+[data-theme="paper"] .mantine-Table-tr {
+  border-bottom-color: #e4e4e7 !important;
+}
+
+[data-theme="paper"] .mantine-Table-th {
+  color: #52525b !important;
+  border-bottom-color: #d4d4d8 !important;
+}
+
+[data-theme="paper"] .mantine-NavLink-root[data-active] {
+  background-color: #f0f0f2 !important;
+  color: #18181b !important;
+}
+
+[data-theme="paper"] .mantine-NavLink-root:hover {
+  background-color: #e4e4e7 !important;
+}
+
+/* ==========================================================================
+   Header Version Indicator & Tactile Links
+   ========================================================================== */
+
+.budgetstar-version-link {
+  transition: color 0.15s ease, text-decoration 0.15s ease;
+  user-select: none;
+}
+
+.budgetstar-version-link:hover {
+  color: var(--app-accent, #2dd4bf) !important;
+  text-decoration: underline;
+}
+
+.budgetstar-theme-card {
+  min-height: 48px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.budgetstar-theme-card:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.budgetstar-accent-swatch {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.1s ease, box-shadow 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.budgetstar-accent-swatch:active {
+  transform: translateY(1px) scale(0.95);
+}
+
+/* ==========================================================================
+   Calendar styling for DateInput / DatePicker
+   ========================================================================== */
 .mantine-DatePicker-day,
 .mantine-DateInput-day,
 .mantine-DatePicker-weekday,
@@ -31,3 +249,4 @@ button[data-path="day"]:not([data-weekend]) {
 button[data-path="day"][data-selected] {
   color: #FFFFFF !important;
 }
+

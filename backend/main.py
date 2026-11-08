@@ -1,7 +1,8 @@
 import os
 import datetime
 import random
-from fastapi import FastAPI, Depends, HTTPException, Query
+import json
+from fastapi import FastAPI, Depends, HTTPException, Query, Body, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import List, Optional
@@ -17,7 +18,7 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.2.3",
+    version="2.2.4",
     description="Clean, open-source personal finance, budgeting, and asset tracking API."
 )
 
@@ -65,6 +66,17 @@ def run_schema_migrations():
                 if "effective_month" not in goal_cols:
                     conn.execute(text("ALTER TABLE goals ADD COLUMN effective_month VARCHAR"))
 
+            # 6. User settings table
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS user_settings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id VARCHAR UNIQUE,
+                    settings_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at TIMESTAMP
+                )
+            """))
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_user_settings_user_id ON user_settings (user_id)"))
+
             conn.commit()
             print("Database schema verified and migrations applied successfully.")
     except Exception as mig_err:
@@ -91,10 +103,15 @@ def startup_init():
     finally:
         db.close()
 
-# CORS Middleware
+# CORS Middleware: Explicit origins for credentials and cross-origin security
+ALLOWED_ORIGINS = os.getenv(
+    "ALLOWED_ORIGINS",
+    "https://budgetstar.serpilas.com,https://serpilas.com,http://localhost:3000,http://localhost:3025,http://100.109.216.35:3025,http://192.168.1.206:3025"
+).split(",")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[origin.strip() for origin in ALLOWED_ORIGINS if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -110,7 +127,36 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.2.3"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.2.4"}
+
+# --- User Settings & UI Preferences ---
+
+@app.get("/settings/")
+def get_user_settings(user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    uid = user_id or "default"
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    if not setting or not setting.settings_json:
+        return {}
+    try:
+        return json.loads(setting.settings_json)
+    except Exception:
+        return {}
+
+@app.put("/settings/")
+def update_user_settings(payload: dict = Body(...), user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    uid = user_id or "default"
+    payload_str = json.dumps(payload)
+    verify_storage_quota(db, uid, incoming_bytes=len(payload_str.encode('utf-8')))
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    if not setting:
+        setting = models.UserSettings(user_id=uid, settings_json=payload_str)
+        db.add(setting)
+    else:
+        setting.settings_json = payload_str
+        setting.updated_at = datetime.datetime.utcnow()
+    db.commit()
+    db.refresh(setting)
+    return json.loads(setting.settings_json)
 
 # --- User Storage Quota (1 GB) ---
 
@@ -218,6 +264,14 @@ def restore_backup(backup: schemas.BackupRestoreRequest, user_id: Optional[str] 
                 d = sa.dict()
                 d["user_id"] = uid
                 db.add(models.SavingsAccount(**d))
+        if backup.settings is not None:
+            payload_str = json.dumps(backup.settings)
+            setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+            if not setting:
+                db.add(models.UserSettings(user_id=uid, settings_json=payload_str))
+            else:
+                setting.settings_json = payload_str
+                setting.updated_at = datetime.datetime.utcnow()
         db.commit()
         return {"ok": True, "detail": "Backup restored successfully to database"}
     except Exception as e:
