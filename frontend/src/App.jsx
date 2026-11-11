@@ -784,6 +784,51 @@ export default function App() {
     }
   }, [settings.assetsEnabled, isBusinessMode, view]);
 
+  // Budget Pool Management Helpers
+  const handleUpdateBudgetPool = (index, field, value) => {
+    const currentPools = Array.isArray(settings.budgetPools) && settings.budgetPools.length > 0
+      ? [...settings.budgetPools]
+      : [...DEFAULT_BUDGET_POOLS];
+    if (!currentPools[index]) return;
+    currentPools[index] = { ...currentPools[index], [field]: value };
+    const updated = { ...settings, budgetPools: currentPools };
+    setSettings(updated);
+    localStorage.setItem('budgetstar_settings', JSON.stringify(updated));
+    syncSettingsToCloud(updated);
+  };
+
+  const handleAddBudgetPool = () => {
+    if (!newPoolForm.name.trim()) return;
+    const currentPools = Array.isArray(settings.budgetPools) && settings.budgetPools.length > 0
+      ? [...settings.budgetPools]
+      : [...DEFAULT_BUDGET_POOLS];
+    const newPool = {
+      name: newPoolForm.name.trim(),
+      percentage: Number(newPoolForm.percentage) || 10,
+      color: newPoolForm.color || 'teal',
+      description: newPoolForm.description || ''
+    };
+    const updatedPools = [...currentPools, newPool];
+    const updated = { ...settings, budgetPools: updatedPools };
+    setSettings(updated);
+    localStorage.setItem('budgetstar_settings', JSON.stringify(updated));
+    syncSettingsToCloud(updated);
+    setNewPoolForm({ name: '', percentage: 10, color: 'teal', description: '' });
+    setAddPoolModalOpened(false);
+  };
+
+  const handleRemoveBudgetPool = (index) => {
+    const currentPools = Array.isArray(settings.budgetPools) && settings.budgetPools.length > 0
+      ? [...settings.budgetPools]
+      : [...DEFAULT_BUDGET_POOLS];
+    if (currentPools.length <= 1) return;
+    const updatedPools = currentPools.filter((_, i) => i !== index);
+    const updated = { ...settings, budgetPools: updatedPools };
+    setSettings(updated);
+    localStorage.setItem('budgetstar_settings', JSON.stringify(updated));
+    syncSettingsToCloud(updated);
+  };
+
   // User Cycling Helper
   const cycleUser = () => {
     if (!settings.multiUserEnabled) return;
@@ -4644,6 +4689,446 @@ export default function App() {
             </Stack>
           )}
 
+          {/* VIEW: DEDICATED BUDGET POOLS */}
+          {view === 'pools' && isBusinessMode && (() => {
+            const activePools = Array.isArray(settings.budgetPools) && settings.budgetPools.length > 0
+              ? settings.budgetPools
+              : DEFAULT_BUDGET_POOLS;
+
+            const totalPercentage = activePools.reduce((sum, p) => sum + (Number(p.percentage) || 0), 0);
+            const baseAmount = poolBaseMode === 'revenue'
+              ? (businessStats?.revenue || 0)
+              : poolBaseMode === 'cash'
+                ? Math.max(0, businessStats?.netCashBalance || 0)
+                : (parseFloat(poolSimAmount) || 0);
+
+            const poolChartData = activePools.map(p => ({
+              name: p.name,
+              percentage: Number(p.percentage) || 0,
+              value: Number(p.percentage) || 0,
+              estimated: (baseAmount * (Number(p.percentage) || 0)) / 100,
+              color: POOL_COLOR_MAP[p.color] || '#14B8A6',
+              colorKey: p.color || 'teal',
+              description: p.description || ''
+            }));
+
+            // Enriched live pool data matching businessStats
+            const livePools = activePools.map(p => {
+              const found = businessStats?.pools?.find(bp => bp.name.toLowerCase() === p.name.toLowerCase());
+              const allocated = found ? found.allocated : ((businessStats?.revenue || 0) * (p.percentage || 0)) / 100;
+              const spent = found ? found.spent : 0;
+              const balance = allocated - spent;
+              const percentUsed = allocated > 0 ? (spent / allocated) * 100 : (spent > 0 ? 100 : 0);
+              const estimated = (baseAmount * (Number(p.percentage) || 0)) / 100;
+              return {
+                ...p,
+                allocated,
+                spent,
+                balance,
+                percentUsed: Math.min(100, Math.round(percentUsed)),
+                isOverBudget: balance < 0,
+                estimated
+              };
+            });
+
+            return (
+              <Stack gap="xl">
+                {/* Top Banner & Header */}
+                <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+                    <Box>
+                      <Group gap="xs" align="center" mb={4}>
+                        <IconChartPie size="1.4rem" color="#14B8A6" />
+                        <Title order={3}>Dedicated Budget Pools</Title>
+                        <Badge size="sm" color={totalPercentage === 100 ? 'teal' : (totalPercentage > 100 ? 'red' : 'yellow')} variant="light">
+                          {totalPercentage}% ALLOCATED
+                        </Badge>
+                      </Group>
+                      <Text size="sm" c="dimmed">
+                        Category percentage allocation rules that automatically calculate budget estimates whenever business income or cash is recorded.
+                      </Text>
+                    </Box>
+                    <Button
+                      leftSection={<IconPlus size="0.9rem" />}
+                      color="teal"
+                      size="sm"
+                      onClick={() => setAddPoolModalOpened(true)}
+                    >
+                      ADD BUDGET POOL
+                    </Button>
+                  </Group>
+
+                  {/* Dynamic Income / Cash Simulator Control */}
+                  <Divider my="md" style={{ borderColor: 'var(--app-border)' }} />
+                  <Stack gap="sm">
+                    <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                      <Box>
+                        <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.05em' }}>
+                          BUDGET ESTIMATION BASE & INCOME SIMULATOR
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          Switch between a simulated cash amount or your live balance to see instant category budget allocations.
+                        </Text>
+                      </Box>
+                      <SegmentedControl
+                        size="xs"
+                        value={poolBaseMode}
+                        onChange={setPoolBaseMode}
+                        data={[
+                          { label: 'Simulate Cash ($)', value: 'sim' },
+                          { label: `Actual Revenue ($${(businessStats?.revenue || 0).toFixed(0)})`, value: 'revenue' },
+                          { label: `Cash Balance ($${(businessStats?.netCashBalance || 0).toFixed(0)})`, value: 'cash' },
+                        ]}
+                      />
+                    </Group>
+
+                    {poolBaseMode === 'sim' && (
+                      <Group gap="sm" align="center" wrap="wrap" mt="xs">
+                        <NumberInput
+                          size="sm"
+                          label="Simulated Income Amount"
+                          prefix="$"
+                          min={0}
+                          decimalScale={2}
+                          value={poolSimAmount}
+                          onChange={val => setPoolSimAmount(val || 0)}
+                          style={{ width: 180 }}
+                        />
+                        <Box mt={22}>
+                          <Group gap="xs">
+                            <Text size="xs" c="dimmed">Quick presets:</Text>
+                            {[100, 250, 500, 1000, 2500].map(amt => (
+                              <Button
+                                key={amt}
+                                size="compact-xs"
+                                variant={poolSimAmount === amt ? 'filled' : 'subtle'}
+                                color="teal"
+                                onClick={() => setPoolSimAmount(amt)}
+                              >
+                                ${amt}
+                              </Button>
+                            ))}
+                          </Group>
+                        </Box>
+                      </Group>
+                    )}
+                  </Stack>
+                </Paper>
+
+                {/* Centerpiece: Pie Chart & Budget Estimation Breakdown */}
+                <Grid gutter="md">
+                  {/* Left: Recharts Pie Chart */}
+                  <Grid.Col span={{ base: 12, md: 6 }}>
+                    <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', height: '100%' }}>
+                      <Group justify="space-between" align="center" mb="md">
+                        <Text size="sm" fw={700} style={{ letterSpacing: '0.04em' }}>
+                          BUDGET POOL DISTRIBUTION
+                        </Text>
+                        <Badge size="xs" variant="outline" color="cyan">
+                          {poolChartData.length} Active Categories
+                        </Badge>
+                      </Group>
+                      
+                      <Box style={{ height: 320, width: '100%', position: 'relative' }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              isAnimationActive={false}
+                              data={poolChartData}
+                              innerRadius={70}
+                              outerRadius={115}
+                              paddingAngle={3}
+                              dataKey="percentage"
+                              nameKey="name"
+                            >
+                              {poolChartData.map((entry, index) => (
+                                <Cell key={`pool-cell-${index}`} fill={entry.color} stroke="var(--app-bg-surface)" strokeWidth={2} />
+                              ))}
+                            </Pie>
+                            <Tooltip
+                              content={({ active, payload }) => {
+                                if (active && payload && payload.length) {
+                                  const data = payload[0].payload;
+                                  return (
+                                    <Paper p="xs" withBorder style={{ backgroundColor: '#18181B', borderColor: '#27272A', minWidth: 160 }}>
+                                      <Text size="xs" fw={700} c="white">{data.name}</Text>
+                                      <Text size="xs" c="dimmed">{data.percentage}% target pool</Text>
+                                      <Text size="sm" fw={800} c="teal.4" style={{ fontFamily: 'monospace' }}>
+                                        ${data.estimated.toFixed(2)} estimated budget
+                                      </Text>
+                                    </Paper>
+                                  );
+                                }
+                                return null;
+                              }}
+                            />
+                          </PieChart>
+                        </ResponsiveContainer>
+                        {/* Centered Donut Metric */}
+                        <Box style={{
+                          position: 'absolute',
+                          top: '50%',
+                          left: '50%',
+                          transform: 'translate(-50%, -50%)',
+                          textAlign: 'center',
+                          pointerEvents: 'none'
+                        }}>
+                          <Text size="xs" c="dimmed" fw={600} style={{ letterSpacing: '0.04em' }}>BASE</Text>
+                          <Text size="lg" fw={800} style={{ fontFamily: 'monospace', lineHeight: 1.1 }}>
+                            ${baseAmount.toFixed(0)}
+                          </Text>
+                          <Text size="10px" c="teal.4" fw={700}>{totalPercentage}% ALLOCATED</Text>
+                        </Box>
+                      </Box>
+
+                      <Group gap="xs" justify="center" mt="sm" wrap="wrap">
+                        {poolChartData.map(p => (
+                          <Badge key={p.name} size="xs" color={p.colorKey} variant="light">
+                            {p.name}: {p.percentage}% (${p.estimated.toFixed(2)})
+                          </Badge>
+                        ))}
+                      </Group>
+                    </Paper>
+                  </Grid.Col>
+
+                  {/* Right: Category Budget Estimates Summary */}
+                  <Grid.Col span={{ base: 12, md: 6 }}>
+                    <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', height: '100%' }}>
+                      <Group justify="space-between" align="center" mb="xs">
+                        <Text size="sm" fw={700} style={{ letterSpacing: '0.04em' }}>
+                          ESTIMATED BUDGET BY CATEGORY
+                        </Text>
+                        <Text size="xs" c="teal.4" fw={600} style={{ fontFamily: 'monospace' }}>
+                          Base: ${baseAmount.toFixed(2)}
+                        </Text>
+                      </Group>
+                      <Text size="xs" c="dimmed" mb="md">
+                        For every <strong>${baseAmount.toFixed(2)}</strong> of income, this is the exact budget allocated to each category:
+                      </Text>
+
+                      <Stack gap="sm">
+                        {livePools.map((pool) => (
+                          <Paper key={pool.name} p="xs" withBorder style={{ backgroundColor: 'rgba(255,255,255,0.02)', borderColor: 'var(--app-border)' }}>
+                            <Group justify="space-between" align="center">
+                              <Group gap="xs">
+                                <Box style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: POOL_COLOR_MAP[pool.color] || '#14B8A6' }} />
+                                <Box>
+                                  <Text size="sm" fw={600}>{pool.name}</Text>
+                                  <Text size="xs" c="dimmed">{pool.description || 'Dedicated pool category'}</Text>
+                                </Box>
+                              </Group>
+                              <Box style={{ textAlign: 'right' }}>
+                                <Text size="md" fw={800} c="teal.4" style={{ fontFamily: 'monospace' }}>
+                                  ${pool.estimated.toFixed(2)}
+                                </Text>
+                                <Badge size="xs" color={pool.color} variant="subtle">
+                                  {pool.percentage}% of income
+                                </Badge>
+                              </Box>
+                            </Group>
+                          </Paper>
+                        ))}
+
+                        {totalPercentage !== 100 && (
+                          <Alert
+                            size="xs"
+                            color={totalPercentage > 100 ? 'red' : 'yellow'}
+                            variant="light"
+                            title={totalPercentage > 100 ? 'Over-Allocated Pools' : 'Unallocated Buffer'}
+                          >
+                            {totalPercentage > 100
+                              ? `Total percentage is ${totalPercentage}%. Adjust your pools so they total 100% or less.`
+                              : `${100 - totalPercentage}% ($${((baseAmount * (100 - totalPercentage)) / 100).toFixed(2)}) is unallocated and acts as an unreserved cash cushion.`}
+                          </Alert>
+                        )}
+                      </Stack>
+                    </Paper>
+                  </Grid.Col>
+                </Grid>
+
+                {/* Pool Cards & Performance Grid */}
+                <Box>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Box>
+                      <Text size="sm" fw={700} style={{ letterSpacing: '0.04em' }}>
+                        POOL MANAGEMENT & LIVE SPEND TRACKING
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        Adjust allocation percentages in real-time and log transactions directly to specific pools.
+                      </Text>
+                    </Box>
+                  </Group>
+
+                  <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
+                    {livePools.map((pool, idx) => {
+                      const isPayEmp = pool.name.toLowerCase().includes('employee') || pool.name.toLowerCase().includes('draw');
+                      return (
+                        <Paper
+                          key={pool.name}
+                          p="md"
+                          withBorder
+                          style={{
+                            backgroundColor: 'var(--app-bg-surface)',
+                            borderColor: pool.isOverBudget ? '#EF4444' : 'var(--app-border)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between'
+                          }}
+                        >
+                          <Box>
+                            <Group justify="space-between" align="flex-start" mb="xs">
+                              <Group gap="xs">
+                                <Box style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: POOL_COLOR_MAP[pool.color] || '#14B8A6', marginTop: 3 }} />
+                                <Box>
+                                  <Text fw={700} size="sm">{pool.name}</Text>
+                                  <Text size="xs" c="dimmed">{pool.description}</Text>
+                                </Box>
+                              </Group>
+                              <Group gap={4} align="center">
+                                <NumberInput
+                                  size="xs"
+                                  min={0}
+                                  max={100}
+                                  suffix="%"
+                                  value={pool.percentage}
+                                  onChange={val => handleUpdateBudgetPool(idx, 'percentage', Number(val) || 0)}
+                                  style={{ width: 68 }}
+                                />
+                                <ActionIcon
+                                  size="xs"
+                                  variant="subtle"
+                                  color="red"
+                                  disabled={livePools.length <= 1}
+                                  onClick={() => handleRemoveBudgetPool(idx)}
+                                  title="Remove pool"
+                                >
+                                  <IconTrash size="0.8rem" />
+                                </ActionIcon>
+                              </Group>
+                            </Group>
+
+                            {/* Highlighted Estimated Budget */}
+                            <Paper p="xs" my="xs" withBorder style={{ backgroundColor: 'rgba(0,0,0,0.2)', borderColor: 'var(--app-border)' }}>
+                              <Text size="10px" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
+                                ESTIMATED BUDGET (${baseAmount.toFixed(0)} BASE)
+                              </Text>
+                              <Text size="lg" fw={800} c="teal.4" style={{ fontFamily: 'monospace' }}>
+                                ${pool.estimated.toFixed(2)}
+                              </Text>
+                            </Paper>
+
+                            {/* Real Spend Metrics */}
+                            <Stack gap={4} my="xs">
+                              <Group justify="space-between">
+                                <Text size="xs" c="dimmed">Revenue Allocated:</Text>
+                                <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
+                              </Group>
+                              <Group justify="space-between">
+                                <Text size="xs" c="dimmed">Actual Spent:</Text>
+                                <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.spent.toFixed(2)}</Text>
+                              </Group>
+                              <Group justify="space-between">
+                                <Text size="xs" c="dimmed">Remaining Balance:</Text>
+                                <Text size="xs" fw={700} c={pool.isOverBudget ? 'red.4' : 'green.4'} style={{ fontFamily: 'monospace' }}>
+                                  ${pool.balance.toFixed(2)}
+                                </Text>
+                              </Group>
+                            </Stack>
+
+                            <Progress
+                              value={pool.percentUsed}
+                              color={pool.isOverBudget ? 'red' : pool.color || 'teal'}
+                              size="sm"
+                              radius="xl"
+                              mt="xs"
+                            />
+                            <Text size="10px" c="dimmed" mt={4} style={{ textAlign: 'right' }}>
+                              {pool.percentUsed}% of revenue allocation spent
+                            </Text>
+                          </Box>
+
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color={pool.color || 'teal'}
+                            mt="md"
+                            fullWidth
+                            leftSection={<IconPlus size="0.75rem" />}
+                            onClick={() => {
+                              setEditingId(null);
+                              const defaultEmp = employeeOptions[0] || 'User 1';
+                              setForm(prev => ({
+                                ...prev,
+                                transaction_type: isPayEmp ? 'pay_employee' : 'expense',
+                                department: pool.name,
+                                category: isPayEmp ? 'Pay Employee' : pool.name,
+                                user: isPayEmp ? defaultEmp : prev.user,
+                                to_party: isPayEmp ? defaultEmp : prev.to_party,
+                                amount: '',
+                                description: isPayEmp ? `Pay ${defaultEmp}` : ''
+                              }));
+                              if (!opened) toggleForm();
+                            }}
+                          >
+                            {isPayEmp ? '+ Pay Employee' : '+ Log Expense'}
+                          </Button>
+                        </Paper>
+                      );
+                    })}
+                  </SimpleGrid>
+                </Box>
+
+                {/* Add Dedicated Budget Pool Modal */}
+                <Modal
+                  opened={addPoolModalOpened}
+                  onClose={() => setAddPoolModalOpened(false)}
+                  title={<Text fw={700} size="sm">Add Dedicated Budget Pool</Text>}
+                  centered
+                >
+                  <Stack gap="sm">
+                    <TextInput
+                      label="Pool / Category Name"
+                      placeholder="e.g. Shipping & Packaging, Equipment, R&D"
+                      required
+                      value={newPoolForm.name}
+                      onChange={e => setNewPoolForm({ ...newPoolForm, name: e.target.value })}
+                    />
+                    <NumberInput
+                      label="Allocation Percentage (%)"
+                      description="Portion of incoming income/cash reserved for this pool"
+                      required
+                      min={1}
+                      max={100}
+                      suffix="%"
+                      value={newPoolForm.percentage}
+                      onChange={val => setNewPoolForm({ ...newPoolForm, percentage: Number(val) || 0 })}
+                    />
+                    <Select
+                      label="Color Tag"
+                      data={Object.keys(POOL_COLOR_MAP).map(k => ({ value: k, label: k.charAt(0).toUpperCase() + k.slice(1) }))}
+                      value={newPoolForm.color}
+                      onChange={val => setNewPoolForm({ ...newPoolForm, color: val || 'teal' })}
+                    />
+                    <TextInput
+                      label="Description (Optional)"
+                      placeholder="e.g. Boxes, tape, labels, and postage fees"
+                      value={newPoolForm.description}
+                      onChange={e => setNewPoolForm({ ...newPoolForm, description: e.target.value })}
+                    />
+                    <Group justify="flex-end" mt="md">
+                      <Button variant="default" onClick={() => setAddPoolModalOpened(false)}>
+                        Cancel
+                      </Button>
+                      <Button color="teal" onClick={handleAddBudgetPool} disabled={!newPoolForm.name.trim()}>
+                        Add Budget Pool
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Modal>
+              </Stack>
+            );
+          })()}
+
           {/* VIEW: TRENDS & NECESSITY ANALYTICS */}
           {view === 'trends' && (
             <Stack gap="xl">
@@ -5130,11 +5615,11 @@ export default function App() {
                                   color={
                                     txType === 'sale' ? 'green' :
                                     txType === 'restock' ? 'cyan' :
-                                    txType === 'owner_draw' ? 'grape' :
+                                    (txType === 'pay_employee' || txType === 'owner_draw') ? 'teal' :
                                     txType === 'transfer' ? 'gray' : 'orange'
                                   }
                                 >
-                                  {txType.replace('_', ' ').toUpperCase()}
+                                  {(txType === 'pay_employee' || txType === 'owner_draw') ? 'PAY EMPLOYEE' : txType.replace('_', ' ').toUpperCase()}
                                 </Badge>
                               </Table.Td>
                             )}

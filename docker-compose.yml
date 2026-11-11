@@ -10,6 +10,7 @@ services:
     volumes:
       - budgetstar_data:/app/data
       - /home/susan/docker/serpilas-auth:/app/auth_data
+      - /home/susan/inbox/susan:/app/inbox:ro
     restart: unless-stopped
 
   frontend:

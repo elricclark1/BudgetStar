@@ -2,6 +2,59 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.3.2b] - 2026-11-10
+
+### Added
+- Added account-level Beta Channel gating so public and standard signed-in users remain on `v2.3.0` Stable while allowlisted beta accounts (`elric.projects@gmail.com`) receive `v2.3.2b` Beta with a channel toggle switch in Settings.
+- Added dedicated top-level Budget Pools tab with interactive Recharts donut/pie distribution chart, live spend tracking, and inline percentage tuning.
+- Built a dynamic Income & Cash Simulator for budget pools to estimate exact dollar budgets per category from any simulated cash amount (e.g. $100 base) or live balances.
+- Integrated spreadsheet-aligned business transaction attributes, including business driving mileage tracking (`miles`), marketplace/channel attribution (`location`), Nextcloud receipt attachments (`nextcloud_file_url`), and out-of-pocket owner reimbursement tracking (`is_reimbursed`).
+- Added inventory catalog attributes for hardware testing status (`tested_status`), source location (`source_location`), and listing channel (`listing_channel`).
+- Added a toggle switch in Settings for Product SKU & Item Codes (off by default), cleanly hiding SKU input fields and table columns across products and inventory for name-focused hardware catalogs.
+- Implemented an automated spreadsheet migration pipeline (`POST /business/import-spreadsheet`) that parses and imports workshop transaction and inventory records directly from Susan inbox (`Logs_1794426150860.xlsx`).
+
+### Changed
+- Replaced "Owner Draw" with "Pay Employee" across categories, budget pools, transaction types, and reporting metrics.
+- Added employee selection dropdown in transaction forms that automatically appears when the "Pay Employee" category is chosen.
+- Moved Dedicated Budget Pools from Settings into its own full-featured navigation window with real-time spending progress bars.
+- Refactored Business Mode Dashboard from discretionary personal spending pace to true business budget tracking with 5 key metrics: Gross Revenue, Total Expenses, Net Cash Balance, Business Miles, and Inventory Asset Value.
+- Refined reimbursement architecture in Business Mode to model employer-to-employee repayments rather than personal expense deductions, cleanly distinguishing direct company payments (`Company Credit Card`, `Company Debit Card`, `Business Checking`) from employee out-of-pocket expenses (`Employee Reimbursement`).
+- Added interactive one-click reimbursement status toggles on business log items (`REIMBURSED` vs `PENDING`) and restricted pending reimbursement metrics exclusively to unpaid employee out-of-pocket expenses.
+- Removed workspace mode-switching toggle controls from both the header and Settings so workspace mode (Personal Finance vs. Business & Inventory) is permanently locked upon account creation, preventing cross-ledger corruption.
+
+### Fixed
+- Corrected Business Mode cash balance and expense tracking so reimbursed owner expenses count as actual business costs, accurately calculating the Net Cash Balance as $300.00 ($527.13 revenue minus $227.13 expenses) matching the spreadsheet.
+
+### Removed
+- Removed the Savings tab and window when operating in Business Mode, reserving savings account tracking strictly for Personal Finance.
+
+---
+
+## [v2.3.1b] - 2026-11-10
+
+### Changed
+- Scoped the Personal vs. Business workspace onboarding modal exclusively to signed-in Clerk accounts so anonymous local users are never interrupted on initial page load.
+- Added explicit Clerk Bearer token forwarding on account settings requests to prevent race conditions before the Axios request interceptor attaches.
+
+### Fixed
+- Resolved a Settings view crash when signed in and added fallback defaults (`DEFAULT_BUSINESS_DEPARTMENTS`, `DEFAULT_BUSINESS_CATEGORIES`, `users`, `paymentMethods`, and `customCategories`) when merging older cloud account settings from `/api/settings/`.
+
+---
+
+## [v2.3.0] - 2026-11-10
+
+### Added
+- Added Business & Inventory operating mode alongside Personal Finance mode, complete with a first-run workspace selector on account sign-up.
+- Implemented strict ledger isolation (`ledger_scope`) across transactions, budget goals, and recurring expenses so personal and business finances never mix.
+- Built a dedicated Products & Inventory management view for tracking SKUs, unit cost (COGS), selling price, unit margins, stock quantities, and low-stock reorder thresholds.
+- Added automated stock lifecycle hooks and an `InventoryMovement` audit log that decrement stock on sales, increment stock on restocks, enforce non-negative stock floors, and reverse stock changes when transactions are edited or deleted.
+- Expanded Business Mode transaction logging with Transaction Type (`expense`, `sale`, `restock`, `owner_draw`, `transfer`), Department attribution, To/Vendor, From/Account, Customer, Invoice/PO Reference, and direct SKU linking.
+
+### Changed
+- Hid 1★ to 5★ necessity ratings across forms, tables, and trend sheets when operating in Business Mode, replacing them with Revenue, COGS, Operating Expense, Net Margin, and Department Budget pacing views.
+
+---
+
 ## [v2.2.4] - 2026-11-07
 
 ### Added
