@@ -1025,11 +1025,40 @@ def get_summary(
         inv_retail_val = sum((p.selling_price or 0.0) * (p.stock_quantity or 0) for p in products)
         low_stock_count = sum(1 for p in products if (p.stock_quantity or 0) <= (p.reorder_threshold or 5))
 
+        # Calculate savings reserves & available funds from user's budget pools
+        user_setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+        budget_pools = []
+        if user_setting and user_setting.settings_json:
+            try:
+                sj = json.loads(user_setting.settings_json)
+                budget_pools = sj.get("budgetPools") or []
+            except Exception:
+                pass
+        if not budget_pools:
+            budget_pools = [
+                {"name": "Marketing & Ads", "percentage": 10, "type": "budget"},
+                {"name": "Inventory & Parts", "percentage": 40, "type": "budget"},
+                {"name": "Operations & Tools", "percentage": 20, "type": "budget"},
+                {"name": "Pay Employee", "percentage": 15, "type": "budget"},
+                {"name": "Taxes & Reserves", "percentage": 15, "type": "savings"},
+            ]
+        savings_rate = sum(
+            float(p.get("percentage") or 0.0)
+            for p in budget_pools
+            if p.get("type") == "savings" or (p.get("type") != "budget" and any(k in (p.get("name") or "").lower() for k in ["tax", "reserve", "saving"]))
+        )
+        total_reserves_saved = round((max(0.0, net_cash_balance) * savings_rate) / 100.0, 2)
+        available_funds = round(max(0.0, net_cash_balance - total_reserves_saved), 2)
+
         return {
             "ledger_scope": "business",
             "revenue": round(revenue, 2),
             "total_expenses": total_expenses,
             "net_cash_balance": net_cash_balance,
+            "total_reserves_saved": total_reserves_saved,
+            "available_funds": available_funds,
+            "operating_cash": available_funds,
+            "savings_rate_percent": savings_rate,
             "pending_reimbursements": round(pending_reimbursements, 2),
             "total_miles": round(total_miles, 1),
             "cogs": round(total_cogs, 2),

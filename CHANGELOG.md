@@ -14,6 +14,8 @@ All notable changes to this project will be documented in this file.
 - Added inventory catalog attributes for hardware testing status (`tested_status`), source location (`source_location`), and listing channel (`listing_channel`).
 - Added a toggle switch in Settings for Product SKU & Item Codes (off by default), cleanly hiding SKU input fields and table columns across products and inventory for name-focused hardware catalogs.
 - Implemented an automated spreadsheet migration pipeline (`POST /business/import-spreadsheet`) that parses and imports workshop transaction and inventory records directly from Susan inbox (`Logs_1794426150860.xlsx`).
+- Added Available Funds metric to the main Business Dashboard (calculating net cash balance minus automated savings set-asides) with one-click navigation to Reserves & Savings, plus a real-time cashflow partition formula banner.
+- Added Available Funds as a base mode option in the Dedicated Budget Pools simulator to evaluate instant category allocations against unrestricted operating capital.
 
 ### Changed
 - Standardized revenue transaction logging so Department / Budget Pool automatically designates as `N/A (Auto-Allocated Across Pools)`, reflecting that incoming business revenue is automatically partitioned across all active budget pools according to their target percentages, while expense transactions allow selecting and deducting from a specific budget pool.

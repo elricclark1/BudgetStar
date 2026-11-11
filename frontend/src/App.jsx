@@ -2468,6 +2468,7 @@ export default function App() {
       budgetPools,
       totalReservesSaved,
       operatingCash,
+      availableFunds: operatingCash,
       savingsRate,
       inventoryCostValue,
       inventoryRetailValue,
@@ -3878,9 +3879,9 @@ export default function App() {
           {/* VIEW: DASHBOARD */}
           {view === 'dashboard' && (
             <Stack gap="xl">
-              {/* Top 5 Metrics Overview: Personal vs Business */}
+              {/* Top 6 Metrics Overview: Personal vs Business */}
               {isBusinessMode ? (
-                <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing={{ base: 'xs', sm: 'md' }}>
+                <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing={{ base: 'xs', sm: 'md' }}>
                   <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <Text size="xs" c="dimmed" fw={700}>GROSS REVENUE</Text>
                     <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4} c="teal.4">
@@ -3905,7 +3906,28 @@ export default function App() {
                     <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.netCashBalance >= 0 ? 'green.4' : 'red.4'}>
                       {businessStats.netCashBalance >= 0 ? '+' : ''}${businessStats.netCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </Text>
-                    <Text size="xs" c="dimmed">Revenue minus all expenses</Text>
+                    <Text size="xs" c="dimmed">Gross cash on hand (Rev − Exp)</Text>
+                  </Paper>
+
+                  <Paper 
+                    p="md" 
+                    withBorder 
+                    style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', cursor: 'pointer' }}
+                    onClick={() => setView('savings')}
+                    title="View Business Reserves & Savings"
+                  >
+                    <Group justify="space-between" align="center">
+                      <Text size="xs" c="dimmed" fw={700}>AVAILABLE FUNDS</Text>
+                      {businessStats.totalReservesSaved > 0 && (
+                        <Badge size="xs" color="orange" variant="light">-${businessStats.totalReservesSaved.toFixed(0)} IN SAVINGS</Badge>
+                      )}
+                    </Group>
+                    <Text fz={{ base: '1.4rem', sm: '1.6rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.operatingCash >= 0 ? 'teal.4' : 'red.4'}>
+                      {businessStats.operatingCash >= 0 ? '+' : ''}${businessStats.operatingCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      Net cash minus ${businessStats.totalReservesSaved.toFixed(2)} in savings
+                    </Text>
                   </Paper>
 
                   <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -4048,6 +4070,37 @@ export default function App() {
                       </Button>
                     </Group>
                   </Group>
+
+                  {/* Real-time Cash Partition Calculation Banner */}
+                  <Paper p="xs" px="md" mb="md" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                      <Group gap="md" wrap="wrap">
+                        <Group gap={6}>
+                          <Text size="xs" c="dimmed">Net Cash Balance:</Text>
+                          <Text size="xs" fw={700} ff="monospace" c="green.4">${businessStats.netCashBalance.toFixed(2)}</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed">−</Text>
+                        <Group gap={6}>
+                          <Text size="xs" c="dimmed">Savings Set-Aside ({businessStats.savingsRate}%):</Text>
+                          <Text size="xs" fw={700} ff="monospace" c="orange.4">${businessStats.totalReservesSaved.toFixed(2)}</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed">=</Text>
+                        <Group gap={6}>
+                          <Text size="xs" c="dimmed" fw={700}>Available Funds:</Text>
+                          <Text size="xs" fw={800} ff="monospace" c="teal.4">${businessStats.operatingCash.toFixed(2)}</Text>
+                        </Group>
+                      </Group>
+                      <Badge 
+                        size="xs" 
+                        variant="light" 
+                        color="teal" 
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setView('savings')}
+                      >
+                        ${businessStats.operatingCash.toFixed(2)} AVAILABLE OPERATING CAPITAL
+                      </Badge>
+                    </Group>
+                  </Paper>
 
                   <SimpleGrid cols={{ base: 1, sm: 2, md: 3, lg: 5 }} spacing="sm">
                     {businessStats.pools.map(pool => (
@@ -4823,7 +4876,9 @@ export default function App() {
               ? (businessStats?.revenue || 0)
               : poolBaseMode === 'cash'
                 ? Math.max(0, businessStats?.netCashBalance || 0)
-                : (parseFloat(poolSimAmount) || 0);
+                : poolBaseMode === 'available'
+                  ? Math.max(0, businessStats?.operatingCash || 0)
+                  : (parseFloat(poolSimAmount) || 0);
 
             const poolChartData = activePools.map(p => ({
               name: p.name,
@@ -4905,7 +4960,8 @@ export default function App() {
                         data={[
                           { label: 'Simulate Cash ($)', value: 'sim' },
                           { label: `Actual Revenue ($${(businessStats?.revenue || 0).toFixed(0)})`, value: 'revenue' },
-                          { label: `Cash Balance ($${(businessStats?.netCashBalance || 0).toFixed(0)})`, value: 'cash' },
+                          { label: `Net Cash ($${(businessStats?.netCashBalance || 0).toFixed(0)})`, value: 'cash' },
+                          { label: `Available Funds ($${(businessStats?.operatingCash || 0).toFixed(0)})`, value: 'available' },
                         ]}
                       />
                     </Group>
@@ -8069,7 +8125,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                           <Text size="xs" c="teal.4" fw={700}>Current Beta</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
-                          Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Re-added dedicated Business Reserves &amp; Savings dashboard with automated tax set-asides, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
+                          Added Available Funds metric to the main Business Dashboard (calculating net cash balance minus automated savings set-asides) with instant navigation to Reserves &amp; Savings, plus an inline cash partition formula banner. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation, re-added dedicated Business Reserves dashboard, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
                         </Text>
                       </Paper>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
