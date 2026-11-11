@@ -1525,7 +1525,7 @@ export default function App() {
         from_party: isBusinessMode ? (form.from_party || null) : null,
         customer: isBusinessMode ? (form.customer || null) : null,
         invoice_ref: isBusinessMode ? (form.invoice_ref || null) : null,
-        department: isBusinessMode ? (form.department || form.category || null) : null,
+        department: isBusinessMode ? (txType === 'sale' ? 'Auto-Allocated' : (form.department || form.category || null)) : null,
         miles: isBusinessMode ? (parseFloat(form.miles) || 0.0) : 0.0,
         location: isBusinessMode ? (form.location || null) : null,
         nextcloud_file_url: isBusinessMode ? (form.nextcloud_file_url || null) : null,
@@ -1878,7 +1878,7 @@ export default function App() {
             necessity: item.nec,
             method: item.meth,
             category: item.cat,
-            department: item.cat,
+            department: (item.type === 'sale') ? 'Auto-Allocated' : item.cat,
             user: item.user,
             customer: item.cust || null,
             to_party: item.to || null,
@@ -2327,7 +2327,8 @@ export default function App() {
       const fullAmt = t.amount || 0;
       const txType = (t.transaction_type || 'expense').toLowerCase();
       const catLower = (t.category || '').toLowerCase();
-      const dept = t.department || t.category || 'Operations & Tools';
+      const isRevenue = txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue';
+      const dept = isRevenue ? 'Revenue (Auto-Allocated)' : (t.department || t.category || 'Operations & Tools');
       const miles = parseFloat(t.miles || 0) || 0;
       totalMiles += miles;
 
@@ -3474,9 +3475,13 @@ export default function App() {
                         value={form.transaction_type === 'owner_draw' ? 'pay_employee' : (form.transaction_type || 'expense')}
                         onChange={val => {
                           const updates = { transaction_type: val || 'expense' };
-                          if (val === 'sale') updates.category = 'Sales Revenue';
-                          else if (val === 'restock') updates.category = 'Parts & Materials';
-                          else if (val === 'pay_employee') {
+                          if (val === 'sale') {
+                            updates.category = 'Sales Revenue';
+                            updates.department = 'Auto-Allocated';
+                          } else if (val === 'restock') {
+                            updates.category = 'Parts & Materials';
+                            updates.department = 'Inventory & Parts';
+                          } else if (val === 'pay_employee') {
                             updates.category = 'Pay Employee';
                             updates.department = 'Pay Employee';
                             const defaultEmp = employeeOptions[0] || 'User 1';
@@ -3485,24 +3490,51 @@ export default function App() {
                             if (!form.description || form.description === 'Owner Draw') {
                               updates.description = `Pay ${defaultEmp}`;
                             }
+                          } else {
+                            if (form.department === 'Auto-Allocated' || form.department === 'Pay Employee') {
+                              updates.department = (settings.budgetPools || DEFAULT_BUDGET_POOLS)[0]?.name || 'Marketing & Ads';
+                            }
+                            if (form.category === 'Sales Revenue' || form.category === 'Pay Employee') {
+                              updates.category = 'Operating Expenses';
+                            }
                           }
                           setForm({ ...form, ...updates });
                         }}
                       />
                     </Grid.Col>
                     <Grid.Col span={{ base: 6, md: 3 }}>
-                      <Select
-                        label="Department / Budget Pool"
-                        placeholder="Select budget pool"
-                        data={(settings.budgetPools || DEFAULT_BUDGET_POOLS).map(p => ({
-                          value: p.name,
-                          label: `${p.name} (${p.percentage}%)`
-                        }))}
-                        value={form.department || ''}
-                        onChange={val => setForm({ ...form, department: val || '' })}
-                        searchable
-                        clearable
-                      />
+                      {form.transaction_type === 'sale' ? (
+                        <TextInput
+                          label="Budget Pool"
+                          value="N/A (Auto-Allocated Across Pools)"
+                          disabled
+                          readOnly
+                          styles={{
+                            input: {
+                              color: 'var(--mantine-color-teal-4)',
+                              fontWeight: 600,
+                              cursor: 'not-allowed',
+                              backgroundColor: 'rgba(20, 184, 166, 0.08)',
+                              borderColor: 'var(--mantine-color-teal-8)'
+                            }
+                          }}
+                          description="Auto-allocated to all pools"
+                        />
+                      ) : (
+                        <Select
+                          label="Deduct from Budget Pool"
+                          placeholder="Select budget pool to charge"
+                          data={(settings.budgetPools || DEFAULT_BUDGET_POOLS).map(p => ({
+                            value: p.name,
+                            label: `${p.name} (${p.percentage}%)`
+                          }))}
+                          value={form.department || ''}
+                          onChange={val => setForm({ ...form, department: val || '' })}
+                          searchable
+                          clearable
+                          description="Pool budget to deduct this expense from"
+                        />
+                      )}
                     </Grid.Col>
                   </>
                 )}
@@ -3572,6 +3604,15 @@ export default function App() {
                         if (!form.description || form.description === 'Owner Draw') {
                           updates.description = `Pay ${defaultEmp}`;
                         }
+                      } else if (val === 'Sales Revenue' || val === 'Income') {
+                        updates.transaction_type = 'sale';
+                        updates.department = 'Auto-Allocated';
+                      } else if (val === 'Parts & Materials' || val === 'Inventory / COGS') {
+                        if (form.transaction_type === 'sale') updates.transaction_type = 'restock';
+                        if (form.department === 'Auto-Allocated') updates.department = 'Inventory & Parts';
+                      } else if (isBusinessMode && form.transaction_type === 'sale') {
+                        updates.transaction_type = 'expense';
+                        updates.department = (settings.budgetPools || DEFAULT_BUDGET_POOLS)[0]?.name || 'Marketing & Ads';
                       }
                       setForm({...form, ...updates});
                     }} 
@@ -3973,7 +4014,7 @@ export default function App() {
                             ...prev,
                             transaction_type: 'sale',
                             category: 'Income',
-                            department: 'Direct Sales',
+                            department: 'Auto-Allocated',
                             amount: '',
                             description: ''
                           }));
@@ -5800,9 +5841,15 @@ export default function App() {
                               {isRevenue ? '+' : ''}${t.amount.toFixed(2)}
                             </Table.Td>
                             <Table.Td>
-                              <Badge size="xs" variant="outline" color={getCategoryColor(t.department || t.category)}>
-                                {t.department || t.category}
-                              </Badge>
+                              {isBusinessMode && isRevenue ? (
+                                <Badge size="xs" variant="light" color="teal">
+                                  N/A (Auto-Allocated)
+                                </Badge>
+                              ) : (
+                                <Badge size="xs" variant="outline" color={getCategoryColor(t.department || t.category)}>
+                                  {t.department || t.category}
+                                </Badge>
+                              )}
                             </Table.Td>
                             {isBusinessMode && (
                               <Table.Td style={{ textAlign: 'center' }}>
@@ -5894,7 +5941,7 @@ export default function App() {
                                       from_party: t.from_party || '',
                                       customer: t.customer || '',
                                       invoice_ref: t.invoice_ref || '',
-                                      department: t.department || '',
+                                      department: isRevenue ? 'Auto-Allocated' : (t.department || ''),
                                       miles: t.miles !== undefined && t.miles !== null ? t.miles : '',
                                       location: t.location || '',
                                       nextcloud_file_url: t.nextcloud_file_url || '',
@@ -6509,7 +6556,7 @@ export default function App() {
                             ...prev,
                             transaction_type: 'sale',
                             category: 'Income',
-                            department: 'Direct Sales',
+                            department: 'Auto-Allocated',
                             amount: '',
                             description: ''
                           }));
@@ -8021,8 +8068,8 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                           <Text fw={700} size="xs">v2.3.2b</Text>
                           <Text size="xs" c="teal.4" fw={700}>Current Beta</Text>
                         </Group>
-                        <Text size="xs" c="dimmed" mt={2}>
-                          Added account-level Beta Channel gating with a Settings toggle for authorized beta testers, locked workspace selection to initial account sign-up, and removed quick mode-switching toggles from the top header.
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Re-added dedicated Business Reserves &amp; Savings dashboard with automated tax set-asides, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
                         </Text>
                       </Paper>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>

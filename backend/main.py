@@ -148,6 +148,7 @@ def run_schema_migrations():
                 # Ensure legacy transactions have non-null ledger_scope and transaction_type
                 conn.execute(text("UPDATE transactions SET ledger_scope = 'personal' WHERE ledger_scope IS NULL OR ledger_scope = ''"))
                 conn.execute(text("UPDATE transactions SET transaction_type = 'expense' WHERE transaction_type IS NULL OR transaction_type = ''"))
+                conn.execute(text("UPDATE transactions SET department = 'Auto-Allocated' WHERE transaction_type = 'sale' AND (department IS NULL OR department = 'Direct Sales' OR department = 'Sales')"))
 
             # 5. Assets table columns
             asset_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(assets)")).fetchall()]
@@ -700,7 +701,7 @@ def parse_spreadsheet_bytes(file_bytes: bytes):
 
                     dl = desc_val.lower()
                     if is_sale:
-                        dept = "Direct Sales"
+                        dept = "Auto-Allocated"
                     elif "ad" in dl or "craigslist" in dl:
                         dept = "Marketing & Ads"
                     elif any(w in dl for w in ["part", "keyboard", "supplies", "yard sale", "drive", "charger", "ram", "cord", "hardware"]):
@@ -1599,7 +1600,7 @@ def seed_demo_data(
                 necessity=3,
                 method="Credit Card",
                 category="Sales Revenue",
-                department="Sales",
+                department="Auto-Allocated",
                 user="Workshop",
                 to_party="Business Checking",
                 from_party=random.choice(customers),

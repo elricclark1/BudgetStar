@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [v2.3.2b] - 2026-11-10
+## [v2.3.2b] - 2026-11-11
 
 ### Added
 - Added account-level Beta Channel gating so public and standard signed-in users remain on `v2.3.0` Stable while allowlisted beta accounts (`elric.projects@gmail.com`) receive `v2.3.2b` Beta with a channel toggle switch in Settings.
@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file.
 - Implemented an automated spreadsheet migration pipeline (`POST /business/import-spreadsheet`) that parses and imports workshop transaction and inventory records directly from Susan inbox (`Logs_1794426150860.xlsx`).
 
 ### Changed
+- Standardized revenue transaction logging so Department / Budget Pool automatically designates as `N/A (Auto-Allocated Across Pools)`, reflecting that incoming business revenue is automatically partitioned across all active budget pools according to their target percentages, while expense transactions allow selecting and deducting from a specific budget pool.
+- Streamlined transaction ledger display with an `AUTO-ALLOCATED` badge for all revenue transactions and consistent pool name badges for business expenses.
 - Replaced "Owner Draw" with "Pay Employee" across categories, budget pools, transaction types, and reporting metrics.
 - Added employee selection dropdown in transaction forms that automatically appears when the "Pay Employee" category is chosen.
 - Moved Dedicated Budget Pools from Settings into its own full-featured navigation window with real-time spending progress bars.
