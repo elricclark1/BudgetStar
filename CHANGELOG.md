@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - Added Available Funds as a base mode option in the Dedicated Budget Pools simulator to evaluate instant category allocations against unrestricted operating capital.
 
 ### Changed
+- Aligned Budget Pools to calculate category budgets directly from the live net cash balance (e.g., 20% of $300 cash = $60 available budget for Operations & Tools), ensuring pool budgets always correspond directly to the company's liquid cash on hand.
 - Standardized revenue transaction logging so Department / Budget Pool automatically designates as `N/A (Auto-Allocated Across Pools)`, reflecting that incoming business revenue is automatically partitioned across all active budget pools according to their target percentages, while expense transactions allow selecting and deducting from a specific budget pool.
 - Streamlined transaction ledger display with an `AUTO-ALLOCATED` badge for all revenue transactions and consistent pool name badges for business expenses.
 - Replaced "Owner Draw" with "Pay Employee" across categories, budget pools, transaction types, and reporting metrics.

@@ -2411,19 +2411,21 @@ export default function App() {
         ));
       const poolType = isSavingsPool ? 'savings' : 'budget';
       const pct = Number(pool.percentage) || 0;
-      const allocated = (revenue * pct) / 100;
       const spent = poolSpendMap[pool.name.toLowerCase()] || 0;
 
-      // For a savings pool, cash automatically set aside from netCashBalance
+      // In the Serpilas cash-envelope model, each pool's budget is directly calculated from current cash balance
       const cashAllocated = (Math.max(0, netCashBalance) * pct) / 100;
-      const currentSaved = Math.max(0, cashAllocated - spent);
-      const balance = isSavingsPool ? currentSaved : (allocated - spent);
-      const percentUsed = allocated > 0 ? (spent / allocated) * 100 : (spent > 0 ? 100 : 0);
+      const revenueAllocated = (revenue * pct) / 100;
+      const allocated = cashAllocated;
+      const currentSaved = Math.max(0, cashAllocated);
+      const balance = cashAllocated;
+      const percentUsed = revenueAllocated > 0 ? (spent / revenueAllocated) * 100 : (spent > 0 ? 100 : 0);
       return {
         ...pool,
         type: poolType,
         isSavingsPool,
         allocated,
+        revenueAllocated,
         cashAllocated,
         currentSaved,
         spent,
@@ -4132,7 +4134,7 @@ export default function App() {
 
                           <Box my="sm">
                             <Text size="10px" c="dimmed" fw={700} style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                              {pool.isSavingsPool ? 'Cash in Reserve' : 'Available Cash'}
+                              {pool.isSavingsPool ? 'Cash in Reserve' : 'Available Budget'}
                             </Text>
                             <Text
                               fz={{ base: '1.4rem', sm: '1.65rem' }}
@@ -4141,14 +4143,10 @@ export default function App() {
                               my={2}
                               c={pool.isSavingsPool ? 'orange.4' : (pool.balance >= 0 ? 'teal.4' : 'red.4')}
                             >
-                              {pool.isSavingsPool
-                                ? `+$${pool.currentSaved.toFixed(2)}`
-                                : (pool.balance >= 0 ? `+$${pool.balance.toFixed(2)}` : `-$${Math.abs(pool.balance).toFixed(2)}`)}
+                              ${pool.balance.toFixed(2)}
                             </Text>
                             <Text size="xs" c="dimmed">
-                              {pool.isSavingsPool
-                                ? `${pool.percentage}% set aside from net cash`
-                                : (pool.spent > 0 ? `Spent: $${pool.spent.toFixed(2)}` : 'Full allowance available')}
+                              {pool.percentage}% of ${businessStats.netCashBalance.toFixed(0)} cash
                             </Text>
                           </Box>
                         </div>
@@ -5203,15 +5201,15 @@ export default function App() {
                             {/* Real Spend Metrics */}
                             <Stack gap={4} my="xs">
                               <Group justify="space-between">
-                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Lifetime Reserve Inflow:' : 'Revenue Allocated:'}</Text>
-                                <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
+                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Cash Set-Aside:' : 'Current Cash Budget:'}</Text>
+                                <Text size="xs" fw={700} c={pool.isSavingsPool ? 'orange.4' : 'teal.4'} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
                               </Group>
                               <Group justify="space-between">
                                 <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Taxes / Disbursements Paid:' : 'Actual Spent:'}</Text>
                                 <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.spent.toFixed(2)}</Text>
                               </Group>
                               <Group justify="space-between">
-                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Protected Reserve Balance:' : 'Remaining Balance:'}</Text>
+                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Protected Reserve Balance:' : 'Available Budget:'}</Text>
                                 <Text size="xs" fw={700} c={pool.isOverBudget ? 'red.4' : (pool.isSavingsPool ? 'orange.4' : 'green.4')} style={{ fontFamily: 'monospace' }}>
                                   ${pool.balance.toFixed(2)}
                                 </Text>
@@ -8114,7 +8112,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                           <Text size="xs" c="teal.4" fw={700}>Current Beta</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
-                          Added Available Funds metric to the main Business Dashboard (calculating net cash balance minus automated savings set-asides) with instant navigation to Reserves &amp; Savings, plus an inline cash partition formula banner. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation, re-added dedicated Business Reserves dashboard, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
+                          Switched Budget Pools to calculate available budgets directly from your live cash balance (e.g. 20% of $300 cash = $60 available budget for Operations &amp; Tools), ensuring pools always match liquid cash on hand. Added Available Funds metric to the main Business Dashboard (calculating net cash balance minus automated savings set-asides) with instant navigation to Reserves &amp; Savings, plus an inline cash partition formula banner. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation, re-added dedicated Business Reserves dashboard, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
                         </Text>
                       </Paper>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
