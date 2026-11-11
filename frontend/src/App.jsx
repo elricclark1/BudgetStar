@@ -125,7 +125,11 @@ const CATEGORY_COLORS = {
   'Equipment & Tools': '#F59E0B',
   'Shipping & Packaging': '#A855F7', // Purple
   'Operations': '#3B82F6',     // Blue
+  'Operations & Tools': '#3B82F6',
   'Marketing': '#EC4899',      // Pink
+  'Marketing & Ads': '#EC4899',
+  'Inventory & Parts': '#06B6D4',
+  'Taxes & Reserves': '#F97316',
   'Software & Cloud': '#14B8A6', // Teal
   'Pay Employee': '#14B8A6',   // Teal
   'Owner Draw': '#FB923C',     // Legacy mapped
@@ -133,7 +137,18 @@ const CATEGORY_COLORS = {
   'Other': '#6B7280'           // Neutral Gray
 };
 
-const getCategoryColor = (cat) => CATEGORY_COLORS[cat] || '#6B7280';
+const getCategoryColor = (cat) => {
+  if (!cat) return '#6B7280';
+  if (CATEGORY_COLORS[cat]) return CATEGORY_COLORS[cat];
+  const c = cat.toLowerCase();
+  if (c.includes('tax') || c.includes('reserve')) return '#F97316';
+  if (c.includes('market') || c.includes('ad')) return '#EC4899';
+  if (c.includes('invent') || c.includes('part') || c.includes('cogs')) return '#06B6D4';
+  if (c.includes('oper') || c.includes('tool')) return '#3B82F6';
+  if (c.includes('employee') || c.includes('wage') || c.includes('payroll')) return '#14B8A6';
+  if (c.includes('sale') || c.includes('revenue') || c.includes('income')) return '#22C55E';
+  return '#6B7280';
+};
 
 const getBatteryColor = (level) => {
   if (level <= 10) return 'red';
@@ -166,11 +181,11 @@ const BETA_ALLOWED_EMAILS = [
 ];
 
 const DEFAULT_BUDGET_POOLS = [
-  { name: 'Marketing & Ads', percentage: 30, color: 'pink', description: 'Online ads, marketplace listings, promotion' },
-  { name: 'Inventory & Parts', percentage: 30, color: 'cyan', description: 'Hardware purchasing, restock & materials' },
-  { name: 'Operations & Tools', percentage: 20, color: 'blue', description: 'Workshop tools, utilities, software fees' },
-  { name: 'Pay Employee', percentage: 10, color: 'teal', description: 'Employee payroll, wages, contractor compensation, and payouts' },
-  { name: 'Taxes & Reserves', percentage: 10, color: 'orange', description: 'Tax set-aside and emergency cash reserve' }
+  { name: 'Marketing & Ads', percentage: 30, color: 'pink', type: 'budget', description: 'Online ads, marketplace listings, promotion' },
+  { name: 'Inventory & Parts', percentage: 30, color: 'cyan', type: 'budget', description: 'Hardware purchasing, restock & materials' },
+  { name: 'Operations & Tools', percentage: 20, color: 'blue', type: 'budget', description: 'Workshop tools, utilities, software fees' },
+  { name: 'Pay Employee', percentage: 10, color: 'teal', type: 'budget', description: 'Employee payroll, wages, contractor compensation, and payouts' },
+  { name: 'Taxes & Reserves', percentage: 10, color: 'orange', type: 'savings', description: 'Tax set-aside and emergency cash reserve' }
 ];
 
 const POOL_COLOR_MAP = {
@@ -398,7 +413,7 @@ export default function App() {
   const [poolSimAmount, setPoolSimAmount] = useState(100)
   const [poolBaseMode, setPoolBaseMode] = useState('sim') // 'sim', 'revenue', 'cash'
   const [addPoolModalOpened, setAddPoolModalOpened] = useState(false)
-  const [newPoolForm, setNewPoolForm] = useState({ name: '', percentage: 10, color: 'teal', description: '' })
+  const [newPoolForm, setNewPoolForm] = useState({ name: '', percentage: 10, color: 'teal', type: 'budget', description: '' })
   const [opened, { toggle: toggleForm }] = useDisclosure(false)
   const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] = useDisclosure(false)
   const [filtersOpened, { toggle: toggleFilters, close: closeFilters }] = useDisclosure(false)
@@ -566,10 +581,24 @@ export default function App() {
       merged.budgetPools = DEFAULT_BUDGET_POOLS;
     } else {
       merged.budgetPools = merged.budgetPools.map(p => {
-        if ((p.name || '').toLowerCase().includes('owner draw')) {
-          return { ...p, name: 'Pay Employee', description: 'Employee payroll, wages, contractor compensation, and payouts' };
+        let name = p.name || '';
+        if (name.toLowerCase().includes('owner draw')) {
+          name = 'Pay Employee';
         }
-        return p;
+        const isSavings = p.type === 'savings' || 
+          (p.type !== 'budget' && (
+            name.toLowerCase().includes('tax') || 
+            name.toLowerCase().includes('reserve') || 
+            name.toLowerCase().includes('saving')
+          ));
+        return {
+          ...p,
+          name,
+          type: isSavings ? 'savings' : 'budget',
+          description: name === 'Pay Employee' && !p.description
+            ? 'Employee payroll, wages, contractor compensation, and payouts'
+            : p.description
+        };
       });
     }
     if (Array.isArray(merged.businessCategories)) {
@@ -779,9 +808,6 @@ export default function App() {
     if (!isBusinessMode && (view === 'inventory' || view === 'pools')) {
       setView('dashboard');
     }
-    if (isBusinessMode && view === 'savings') {
-      setView('dashboard');
-    }
   }, [settings.assetsEnabled, isBusinessMode, view]);
 
   // Budget Pool Management Helpers
@@ -802,10 +828,15 @@ export default function App() {
     const currentPools = Array.isArray(settings.budgetPools) && settings.budgetPools.length > 0
       ? [...settings.budgetPools]
       : [...DEFAULT_BUDGET_POOLS];
+    const isSavings = newPoolForm.type === 'savings' || 
+      newPoolForm.name.toLowerCase().includes('tax') || 
+      newPoolForm.name.toLowerCase().includes('reserve') || 
+      newPoolForm.name.toLowerCase().includes('saving');
     const newPool = {
       name: newPoolForm.name.trim(),
       percentage: Number(newPoolForm.percentage) || 10,
       color: newPoolForm.color || 'teal',
+      type: isSavings ? 'savings' : (newPoolForm.type || 'budget'),
       description: newPoolForm.description || ''
     };
     const updatedPools = [...currentPools, newPool];
@@ -813,7 +844,7 @@ export default function App() {
     setSettings(updated);
     localStorage.setItem('budgetstar_settings', JSON.stringify(updated));
     syncSettingsToCloud(updated);
-    setNewPoolForm({ name: '', percentage: 10, color: 'teal', description: '' });
+    setNewPoolForm({ name: '', percentage: 10, color: 'teal', type: 'budget', description: '' });
     setAddPoolModalOpened(false);
   };
 
@@ -2371,19 +2402,41 @@ export default function App() {
 
     // Build enriched pools
     const pools = activePools.map(pool => {
-      const allocated = (revenue * (pool.percentage || 0)) / 100;
+      const isSavingsPool = pool.type === 'savings' || 
+        (pool.type !== 'budget' && (
+          pool.name.toLowerCase().includes('tax') || 
+          pool.name.toLowerCase().includes('reserve') || 
+          pool.name.toLowerCase().includes('saving')
+        ));
+      const poolType = isSavingsPool ? 'savings' : 'budget';
+      const pct = Number(pool.percentage) || 0;
+      const allocated = (revenue * pct) / 100;
       const spent = poolSpendMap[pool.name.toLowerCase()] || 0;
-      const balance = allocated - spent;
+
+      // For a savings pool, cash automatically set aside from netCashBalance
+      const cashAllocated = (Math.max(0, netCashBalance) * pct) / 100;
+      const currentSaved = Math.max(0, cashAllocated - spent);
+      const balance = isSavingsPool ? currentSaved : (allocated - spent);
       const percentUsed = allocated > 0 ? (spent / allocated) * 100 : (spent > 0 ? 100 : 0);
       return {
         ...pool,
+        type: poolType,
+        isSavingsPool,
         allocated,
+        cashAllocated,
+        currentSaved,
         spent,
         balance,
         percentUsed: Math.min(100, Math.round(percentUsed)),
         isOverBudget: balance < 0
       };
     });
+
+    const savingsPools = pools.filter(p => p.isSavingsPool);
+    const budgetPools = pools.filter(p => !p.isSavingsPool);
+    const totalReservesSaved = savingsPools.reduce((sum, p) => sum + (p.currentSaved || 0), 0);
+    const operatingCash = Math.max(0, netCashBalance - totalReservesSaved);
+    const savingsRate = savingsPools.reduce((sum, p) => sum + (Number(p.percentage) || 0), 0);
 
     const activeProducts = products.filter(p => p.is_active !== false);
     const inventoryCostValue = activeProducts.reduce((acc, p) => acc + ((p.cost_price || 0) * Math.max(0, p.stock_quantity || 0)), 0);
@@ -2410,6 +2463,11 @@ export default function App() {
       totalMiles,
       pendingReimbursements,
       pools,
+      savingsPools,
+      budgetPools,
+      totalReservesSaved,
+      operatingCash,
+      savingsRate,
       inventoryCostValue,
       inventoryRetailValue,
       lowStockCount,
@@ -2457,12 +2515,12 @@ export default function App() {
         const cat = (t.category || '').toLowerCase();
         return cat !== 'income' && cat !== 'sales / revenue' && t.transaction_type !== 'sale';
       })
-      .reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
+      .reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0);
 
     const livingSpent = (!isBusinessMode && settings.tithingEnabled)
       ? filteredForIncome
         .filter(t => !t.category || (t.category.toLowerCase() !== 'tithing' && t.category.toLowerCase() !== 'giving' && t.category.toLowerCase() !== 'income'))
-        .reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0)
+        .reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0)
       : totalSpent;
 
     const netSavings = netIncome - livingSpent;
@@ -2499,7 +2557,7 @@ export default function App() {
         months[month].Giving += t.amount;
         months[month].TotalSpending += t.amount;
       } else {
-        months[month].TotalSpending += (t.amount - (t.reimbursement_amount || 0));
+        months[month].TotalSpending += (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0)));
       }
     });
 
@@ -2540,7 +2598,7 @@ export default function App() {
       const cat = (t.category || '').toLowerCase();
       if (cat === 'income' || cat === 'sales / revenue' || t.transaction_type === 'sale') return;
       const key = dayjs(t.date).format('YYYY-MM');
-      monthMap[key] = (monthMap[key] || 0) + (t.amount - (t.reimbursement_amount || 0));
+      monthMap[key] = (monthMap[key] || 0) + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0)));
     });
 
     if (activeMonthKey && monthMap[activeMonthKey] === undefined) {
@@ -2554,7 +2612,7 @@ export default function App() {
         value: monthMap[key]
       }))
       .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-  }, [filteredTransactions, scopedTransactions, activeMonthKey, selectedUser, selectedCategories, selectedMethods, settings.users]);
+  }, [filteredTransactions, scopedTransactions, activeMonthKey, selectedUser, selectedCategories, selectedMethods, settings.users, isBusinessMode]);
 
   const trendMonthlyAvg = useMemo(() => {
     if (monthlyTrendData.length === 0) return 0;
@@ -2627,9 +2685,9 @@ export default function App() {
         if (userLower === 'shared' || userLower === 'both') return true;
         return (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === userLower;
       })
-      .reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
+      .reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0);
     return goalForm.period === 'week' ? (total / 52) : (total / 12);
-  }, [scopedTransactions, selectedGoalCatsLower, goalForm.user, goalForm.period, settings.users]);
+  }, [scopedTransactions, selectedGoalCatsLower, goalForm.user, goalForm.period, settings.users, isBusinessMode]);
 
   // Category Pie & Ranking Data
   const chartData = useMemo(() => {
@@ -2638,7 +2696,7 @@ export default function App() {
       const catLower = (t.category || '').toLowerCase();
       if (catLower === 'income' || catLower === 'sales / revenue' || t.transaction_type === 'sale') return;
       const cat = t.category || 'Other';
-      const effectiveAmt = t.amount - (t.reimbursement_amount || 0);
+      const effectiveAmt = isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0));
       categoryTotals[cat] = (categoryTotals[cat] || 0) + effectiveAmt;
     });
 
@@ -2648,7 +2706,7 @@ export default function App() {
     })).filter(d => d.value > 0);
 
     return { pieData };
-  }, [filteredTransactions]);
+  }, [filteredTransactions, isBusinessMode]);
 
   const rankingData = useMemo(() => {
     const total = chartData.pieData.reduce((acc, curr) => acc + curr.value, 0);
@@ -2874,10 +2932,17 @@ export default function App() {
               styles={{ label: { fontWeight: 600 } }}
             />
           )}
-          {!isBusinessMode && settings.savingsEnabled && (
+          {((!isBusinessMode && settings.savingsEnabled) || isBusinessMode) && (
             <NavLink
-              label="Savings"
+              label={isBusinessMode ? "Reserves & Savings" : "Savings"}
               leftSection={<IconPigMoney size="1.1rem" />}
+              rightSection={
+                isBusinessMode && businessStats?.totalReservesSaved > 0 ? (
+                  <Badge size="xs" color="orange" variant="light">
+                    ${businessStats.totalReservesSaved.toFixed(0)}
+                  </Badge>
+                ) : null
+              }
               active={view === 'savings'}
               onClick={() => { setView('savings'); if (mobileOpened) closeMobile(); }}
               styles={{ label: { fontWeight: 600 } }}
@@ -2912,7 +2977,7 @@ export default function App() {
       {/* Quick User Attribution Filter */}
       {settings.multiUserEnabled && (
         <>
-          <Text size="xs" fw={700} c="dimmed" mt={4}>HOUSEHOLD PROFILE</Text>
+          <Text size="xs" fw={700} c="dimmed" mt={4}>{isBusinessMode ? "TEAM MEMBER ATTRIBUTION" : "HOUSEHOLD PROFILE"}</Text>
           <SegmentedControl
             size="xs"
             value={selectedUser}
@@ -3445,14 +3510,20 @@ export default function App() {
                   <Grid.Col span={12}>
                     <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                       <Text size="xs" fw={700} c="cyan.4" mb={4} style={{ letterSpacing: '0.04em' }}>
-                        AUTOMATIC BUDGET POOL ALLOCATION (${parseFloat(form.amount).toFixed(2)} REVENUE)
+                        AUTOMATIC INCOME ALLOCATION & CASH SET-ASIDE (${parseFloat(form.amount).toFixed(2)} REVENUE)
                       </Text>
                       <Group gap="xs" wrap="wrap">
                         {(settings.budgetPools || DEFAULT_BUDGET_POOLS).map(p => {
                           const portion = (parseFloat(form.amount) * (p.percentage || 0)) / 100;
+                          const isSavings = p.type === 'savings' || (p.type !== 'budget' && ((p.name || '').toLowerCase().includes('tax') || (p.name || '').toLowerCase().includes('reserve') || (p.name || '').toLowerCase().includes('saving')));
                           return (
-                            <Badge key={p.name} size="xs" color={p.color} variant="light">
-                              {p.name} ({p.percentage}%): ${portion.toFixed(2)}
+                            <Badge 
+                              key={p.name} 
+                              size="xs" 
+                              color={isSavings ? 'orange' : p.color} 
+                              variant={isSavings ? 'filled' : 'light'}
+                            >
+                              {p.name} ({p.percentage}%): ${portion.toFixed(2)} {isSavings ? '• AUTO-SAVED RESERVE' : '• BUDGET'}
                             </Badge>
                           );
                         })}
@@ -3988,13 +4059,13 @@ export default function App() {
                           />
 
                           <Group justify="space-between" align="center" mt={6}>
-                            <Text size="xs" c="dimmed">Pool Balance:</Text>
+                            <Text size="xs" c="dimmed">{pool.isSavingsPool ? "Cash in Reserve:" : "Pool Balance:"}</Text>
                             <Badge
                               size="xs"
                               variant={pool.isOverBudget ? 'filled' : 'light'}
-                              color={pool.isOverBudget ? 'red' : (pool.balance > 0 ? 'green' : 'gray')}
+                              color={pool.isOverBudget ? 'red' : (pool.isSavingsPool ? 'orange' : (pool.balance > 0 ? 'green' : 'gray'))}
                             >
-                              {pool.balance >= 0 ? `+$${pool.balance.toFixed(2)}` : `-$${Math.abs(pool.balance).toFixed(2)}`}
+                              {pool.isSavingsPool ? `+$${pool.currentSaved.toFixed(2)}` : (pool.balance >= 0 ? `+$${pool.balance.toFixed(2)}` : `-$${Math.abs(pool.balance).toFixed(2)}`)}
                             </Badge>
                           </Group>
                         </div>
@@ -4002,28 +4073,39 @@ export default function App() {
                         <Button
                           size="xs"
                           variant="subtle"
-                          color={pool.color}
+                          color={pool.isSavingsPool ? 'orange' : pool.color}
                           mt="sm"
                           fullWidth
                           leftSection={<IconPlus size="0.75rem" />}
                           onClick={() => {
                             setEditingId(null);
-                            const isPayEmp = pool.name.toLowerCase().includes('employee') || pool.name.toLowerCase().includes('draw');
-                            const defaultEmp = employeeOptions[0] || 'User 1';
-                            setForm(prev => ({
-                              ...prev,
-                              transaction_type: isPayEmp ? 'pay_employee' : 'expense',
-                              department: pool.name,
-                              category: isPayEmp ? 'Pay Employee' : pool.name,
-                              user: isPayEmp ? defaultEmp : prev.user,
-                              to_party: isPayEmp ? defaultEmp : prev.to_party,
-                              amount: '',
-                              description: isPayEmp ? `Pay ${defaultEmp}` : ''
-                            }));
+                            if (pool.isSavingsPool) {
+                              setForm(prev => ({
+                                ...prev,
+                                transaction_type: 'expense',
+                                department: pool.name,
+                                category: pool.name,
+                                amount: '',
+                                description: `Disbursement / tax payment from ${pool.name}`
+                              }));
+                            } else {
+                              const isPayEmp = pool.name.toLowerCase().includes('employee') || pool.name.toLowerCase().includes('draw');
+                              const defaultEmp = employeeOptions[0] || 'User 1';
+                              setForm(prev => ({
+                                ...prev,
+                                transaction_type: isPayEmp ? 'pay_employee' : 'expense',
+                                department: pool.name,
+                                category: isPayEmp ? 'Pay Employee' : pool.name,
+                                user: isPayEmp ? defaultEmp : prev.user,
+                                to_party: isPayEmp ? defaultEmp : prev.to_party,
+                                amount: '',
+                                description: isPayEmp ? `Pay ${defaultEmp}` : ''
+                              }));
+                            }
                             if (!opened) toggleForm();
                           }}
                         >
-                          {(pool.name.toLowerCase().includes('employee') || pool.name.toLowerCase().includes('draw')) ? '+ Pay Employee' : '+ Log Expense'}
+                          {pool.isSavingsPool ? '+ Pay Taxes / Disburse' : ((pool.name.toLowerCase().includes('employee') || pool.name.toLowerCase().includes('draw')) ? '+ Pay Employee' : '+ Log Expense')}
                         </Button>
                       </Paper>
                     ))}
@@ -4093,7 +4175,7 @@ export default function App() {
                       const activeTarget = isRolledOver ? g.next_amount : g.amount;
                       const hasScheduledChange = !isRolledOver && g.next_amount !== null && g.next_amount !== undefined && g.effective_month && currentMonth < g.effective_month;
 
-                      const spent = matchingTxns.reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
+                      const spent = matchingTxns.reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0);
                       const batteryLevel = Math.max(0, 100 - (spent / activeTarget) * 100);
                       const isOver = spent > activeTarget;
                       const batteryColor = isOver ? 'red' : getBatteryColor(batteryLevel);
@@ -4715,14 +4797,19 @@ export default function App() {
             // Enriched live pool data matching businessStats
             const livePools = activePools.map(p => {
               const found = businessStats?.pools?.find(bp => bp.name.toLowerCase() === p.name.toLowerCase());
+              const isSavingsPool = found ? found.isSavingsPool : (p.type === 'savings' || (p.type !== 'budget' && (p.name.toLowerCase().includes('tax') || p.name.toLowerCase().includes('reserve') || p.name.toLowerCase().includes('saving'))));
               const allocated = found ? found.allocated : ((businessStats?.revenue || 0) * (p.percentage || 0)) / 100;
+              const currentSaved = found ? found.currentSaved : ((Math.max(0, businessStats?.netCashBalance || 0) * (p.percentage || 0)) / 100);
               const spent = found ? found.spent : 0;
-              const balance = allocated - spent;
-              const percentUsed = allocated > 0 ? (spent / allocated) * 100 : (spent > 0 ? 100 : 0);
+              const balance = found ? found.balance : (isSavingsPool ? currentSaved : (allocated - spent));
+              const percentUsed = found ? found.percentUsed : (allocated > 0 ? (spent / allocated) * 100 : 0);
               const estimated = (baseAmount * (Number(p.percentage) || 0)) / 100;
               return {
                 ...p,
+                type: isSavingsPool ? 'savings' : 'budget',
+                isSavingsPool,
                 allocated,
+                currentSaved,
                 spent,
                 balance,
                 percentUsed: Math.min(100, Math.round(percentUsed)),
@@ -4980,7 +5067,12 @@ export default function App() {
                               <Group gap="xs">
                                 <Box style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: POOL_COLOR_MAP[pool.color] || '#14B8A6', marginTop: 3 }} />
                                 <Box>
-                                  <Text fw={700} size="sm">{pool.name}</Text>
+                                  <Group gap={6} align="center">
+                                    <Text fw={700} size="sm">{pool.name}</Text>
+                                    <Badge size="xs" color={pool.isSavingsPool ? "orange" : "cyan"} variant="light">
+                                      {pool.isSavingsPool ? "SAVINGS RESERVE" : "BUDGET"}
+                                    </Badge>
+                                  </Group>
                                   <Text size="xs" c="dimmed">{pool.description}</Text>
                                 </Box>
                               </Group>
@@ -5008,28 +5100,33 @@ export default function App() {
                             </Group>
 
                             {/* Highlighted Estimated Budget */}
-                            <Paper p="xs" my="xs" withBorder style={{ backgroundColor: 'rgba(0,0,0,0.2)', borderColor: 'var(--app-border)' }}>
-                              <Text size="10px" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
-                                ESTIMATED BUDGET (${baseAmount.toFixed(0)} BASE)
+                            <Paper p="xs" my="xs" withBorder style={{ backgroundColor: pool.isSavingsPool ? 'rgba(249, 115, 22, 0.08)' : 'rgba(0,0,0,0.2)', borderColor: pool.isSavingsPool ? '#F97316' : 'var(--app-border)' }}>
+                              <Text size="10px" fw={700} c={pool.isSavingsPool ? "orange.4" : "dimmed"} style={{ letterSpacing: '0.04em' }}>
+                                {pool.isSavingsPool ? `AUTOMATED CASH SET-ASIDE ($${baseAmount.toFixed(0)} BASE)` : `ESTIMATED BUDGET ($${baseAmount.toFixed(0)} BASE)`}
                               </Text>
-                              <Text size="lg" fw={800} c="teal.4" style={{ fontFamily: 'monospace' }}>
+                              <Text size="lg" fw={800} c={pool.isSavingsPool ? "orange.4" : "teal.4"} style={{ fontFamily: 'monospace' }}>
                                 ${pool.estimated.toFixed(2)}
                               </Text>
+                              {pool.isSavingsPool && (
+                                <Text size="10px" c="dimmed">
+                                  Automatically routes cash from sales into protected reserves
+                                </Text>
+                              )}
                             </Paper>
 
                             {/* Real Spend Metrics */}
                             <Stack gap={4} my="xs">
                               <Group justify="space-between">
-                                <Text size="xs" c="dimmed">Revenue Allocated:</Text>
+                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Lifetime Reserve Inflow:' : 'Revenue Allocated:'}</Text>
                                 <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
                               </Group>
                               <Group justify="space-between">
-                                <Text size="xs" c="dimmed">Actual Spent:</Text>
+                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Taxes / Disbursements Paid:' : 'Actual Spent:'}</Text>
                                 <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.spent.toFixed(2)}</Text>
                               </Group>
                               <Group justify="space-between">
-                                <Text size="xs" c="dimmed">Remaining Balance:</Text>
-                                <Text size="xs" fw={700} c={pool.isOverBudget ? 'red.4' : 'green.4'} style={{ fontFamily: 'monospace' }}>
+                                <Text size="xs" c="dimmed">{pool.isSavingsPool ? 'Protected Reserve Balance:' : 'Remaining Balance:'}</Text>
+                                <Text size="xs" fw={700} c={pool.isOverBudget ? 'red.4' : (pool.isSavingsPool ? 'orange.4' : 'green.4')} style={{ fontFamily: 'monospace' }}>
                                   ${pool.balance.toFixed(2)}
                                 </Text>
                               </Group>
@@ -5037,20 +5134,20 @@ export default function App() {
 
                             <Progress
                               value={pool.percentUsed}
-                              color={pool.isOverBudget ? 'red' : pool.color || 'teal'}
+                              color={pool.isOverBudget ? 'red' : (pool.isSavingsPool ? 'orange' : pool.color || 'teal')}
                               size="sm"
                               radius="xl"
                               mt="xs"
                             />
                             <Text size="10px" c="dimmed" mt={4} style={{ textAlign: 'right' }}>
-                              {pool.percentUsed}% of revenue allocation spent
+                              {pool.percentUsed}% of revenue allocation {pool.isSavingsPool ? 'disbursed' : 'spent'}
                             </Text>
                           </Box>
 
                           <Button
                             size="xs"
                             variant="light"
-                            color={pool.color || 'teal'}
+                            color={pool.isSavingsPool ? 'orange' : (pool.color || 'teal')}
                             mt="md"
                             fullWidth
                             leftSection={<IconPlus size="0.75rem" />}
@@ -5059,18 +5156,18 @@ export default function App() {
                               const defaultEmp = employeeOptions[0] || 'User 1';
                               setForm(prev => ({
                                 ...prev,
-                                transaction_type: isPayEmp ? 'pay_employee' : 'expense',
+                                transaction_type: pool.isSavingsPool ? 'expense' : (isPayEmp ? 'pay_employee' : 'expense'),
                                 department: pool.name,
-                                category: isPayEmp ? 'Pay Employee' : pool.name,
+                                category: pool.isSavingsPool ? pool.name : (isPayEmp ? 'Pay Employee' : pool.name),
                                 user: isPayEmp ? defaultEmp : prev.user,
                                 to_party: isPayEmp ? defaultEmp : prev.to_party,
                                 amount: '',
-                                description: isPayEmp ? `Pay ${defaultEmp}` : ''
+                                description: pool.isSavingsPool ? `Disbursement / tax payment from ${pool.name}` : (isPayEmp ? `Pay ${defaultEmp}` : '')
                               }));
                               if (!opened) toggleForm();
                             }}
                           >
-                            {isPayEmp ? '+ Pay Employee' : '+ Log Expense'}
+                            {pool.isSavingsPool ? '+ Pay Taxes / Disburse' : (isPayEmp ? '+ Pay Employee' : '+ Log Expense')}
                           </Button>
                         </Paper>
                       );
@@ -5092,6 +5189,16 @@ export default function App() {
                       required
                       value={newPoolForm.name}
                       onChange={e => setNewPoolForm({ ...newPoolForm, name: e.target.value })}
+                    />
+                    <Select
+                      label="Pool Classification"
+                      description="Choose whether this pool acts as an operating spending budget or an automated cash reserve"
+                      data={[
+                        { value: 'budget', label: 'Budget Pool (Spending allowance for operational expenses, marketing, parts)' },
+                        { value: 'savings', label: 'Savings Pool (Cash automatically set aside and saved from income)' }
+                      ]}
+                      value={newPoolForm.type || 'budget'}
+                      onChange={val => setNewPoolForm({ ...newPoolForm, type: val || 'budget' })}
                     />
                     <NumberInput
                       label="Allocation Percentage (%)"
@@ -5957,7 +6064,7 @@ export default function App() {
                       if (gUserLower === 'shared' || gUserLower === 'both') return true;
                       return (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === gUserLower;
                     })
-                    .reduce((acc, t) => acc + (t.amount - (t.reimbursement_amount || 0)), 0);
+                    .reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0);
                   const historicalAvg = g.period === 'week' ? (total12Mo / 52) : (total12Mo / 12);
 
                   return (
@@ -6357,6 +6464,385 @@ export default function App() {
               </ScrollArea>
             </Stack>
           )}
+
+          {/* VIEW: BUSINESS RESERVES & SAVINGS */}
+          {isBusinessMode && view === 'savings' && (() => {
+            const savingsPools = businessStats.savingsPools || [];
+            const totalReservesSaved = businessStats.totalReservesSaved || 0;
+            const operatingCash = businessStats.operatingCash || 0;
+            const netCashBalance = businessStats.netCashBalance || 0;
+            const savingsRate = businessStats.savingsRate || 0;
+
+            // Find sales transactions to show automatic reserve allocation history
+            const salesTransactions = filteredTransactions.filter(t => {
+              const txType = (t.transaction_type || '').toLowerCase();
+              const catLower = (t.category || '').toLowerCase();
+              return txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue';
+            });
+
+            return (
+              <Stack gap="xl">
+                {/* Top Banner & Header */}
+                <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+                    <Box>
+                      <Group gap="xs" align="center" mb={4}>
+                        <IconPigMoney size="1.4rem" color="#F97316" />
+                        <Title order={3}>Business Reserves & Savings</Title>
+                        <Badge size="sm" color="orange" variant="light">
+                          ${totalReservesSaved.toFixed(2)} PROTECTED IN RESERVES
+                        </Badge>
+                      </Group>
+                      <Text size="sm" c="dimmed">
+                        Automated tax and cash reserve set-asides. Every time sales income is logged or cash is held in the business, your savings percentages automatically route cash into protected reserves (e.g. Taxes & Reserves), keeping it safe from operating spend.
+                      </Text>
+                    </Box>
+                    <Group gap="xs">
+                      <Button
+                        variant="outline"
+                        color="teal"
+                        size="sm"
+                        leftSection={<IconPlus size="0.9rem" />}
+                        onClick={() => {
+                          setEditingId(null);
+                          setForm(prev => ({
+                            ...prev,
+                            transaction_type: 'sale',
+                            category: 'Income',
+                            department: 'Direct Sales',
+                            amount: '',
+                            description: ''
+                          }));
+                          if (!opened) toggleForm();
+                        }}
+                      >
+                        RECORD INCOME
+                      </Button>
+                      <Button
+                        color="orange"
+                        size="sm"
+                        leftSection={<IconPigMoney size="0.9rem" />}
+                        onClick={() => {
+                          setEditingId(null);
+                          const taxPool = savingsPools[0]?.name || 'Taxes & Reserves';
+                          setForm(prev => ({
+                            ...prev,
+                            transaction_type: 'expense',
+                            department: taxPool,
+                            category: taxPool,
+                            amount: '',
+                            description: 'Tax payment / reserve disbursement'
+                          }));
+                          if (!opened) toggleForm();
+                        }}
+                      >
+                        PAY TAXES / DISBURSE
+                      </Button>
+                    </Group>
+                  </Group>
+
+                  {/* 4 KPI Metrics */}
+                  <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md" mt="lg">
+                    <Paper p="md" withBorder style={{ backgroundColor: 'rgba(249, 115, 22, 0.05)', borderColor: '#F97316' }}>
+                      <Text size="xs" fw={700} c="orange.4" style={{ letterSpacing: '0.04em' }}>
+                        PROTECTED RESERVES (SAVINGS)
+                      </Text>
+                      <Text size="xl" fw={800} c="orange.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        ${totalReservesSaved.toFixed(2)}
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        {savingsRate}% of ${netCashBalance.toFixed(2)} cash balance
+                      </Text>
+                    </Paper>
+
+                    <Paper p="md" withBorder style={{ backgroundColor: 'rgba(45, 212, 191, 0.05)', borderColor: '#2DD4BF' }}>
+                      <Text size="xs" fw={700} c="teal.4" style={{ letterSpacing: '0.04em' }}>
+                        FREE OPERATING CASH
+                      </Text>
+                      <Text size="xl" fw={800} c="teal.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        ${operatingCash.toFixed(2)}
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        Unrestricted operating capital
+                      </Text>
+                    </Paper>
+
+                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                      <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
+                        NET CASH ON HAND
+                      </Text>
+                      <Text size="xl" fw={800} style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        ${netCashBalance.toFixed(2)}
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        Total business liquidity
+                      </Text>
+                    </Paper>
+
+                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                      <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
+                        AUTO-SAVINGS RATE
+                      </Text>
+                      <Text size="xl" fw={800} c="blue.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        {savingsRate}%
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        Automatically set aside per sale
+                      </Text>
+                    </Paper>
+                  </SimpleGrid>
+
+                  {/* Visual Allocation Split Bar */}
+                  <Paper p="sm" mt="md" withBorder style={{ backgroundColor: 'rgba(0,0,0,0.2)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" mb={6}>
+                      <Text size="xs" fw={700} style={{ letterSpacing: '0.04em' }}>
+                        CASH FLOW PARTITION: SAVINGS RESERVES VS. OPERATING CAPITAL
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        ${netCashBalance.toFixed(2)} Total Cash
+                      </Text>
+                    </Group>
+                    <Progress.Root size="lg" radius="xl">
+                      <Progress.Section value={netCashBalance > 0 ? (totalReservesSaved / netCashBalance) * 100 : 0} color="orange">
+                        <Progress.Label>${totalReservesSaved.toFixed(0)} ({savingsRate}%)</Progress.Label>
+                      </Progress.Section>
+                      <Progress.Section value={netCashBalance > 0 ? (operatingCash / netCashBalance) * 100 : 100} color="teal">
+                        <Progress.Label>${operatingCash.toFixed(0)} ({100 - savingsRate}%)</Progress.Label>
+                      </Progress.Section>
+                    </Progress.Root>
+                    <Group justify="space-between" mt={6}>
+                      <Group gap="xs">
+                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#F97316' }} />
+                        <Text size="11px" c="dimmed">Taxes & Protected Reserves (${totalReservesSaved.toFixed(2)})</Text>
+                      </Group>
+                      <Group gap="xs">
+                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#2DD4BF' }} />
+                        <Text size="11px" c="dimmed">Free Operating Capital (${operatingCash.toFixed(2)})</Text>
+                      </Group>
+                    </Group>
+                  </Paper>
+                </Paper>
+
+                {/* Savings & Reserve Pools Cards */}
+                <Box>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Box>
+                      <Text size="sm" fw={700} style={{ letterSpacing: '0.04em' }}>
+                        ACTIVE SAVINGS & TAX RESERVE POOLS
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        These pools automatically accumulate cash whenever income is booked, setting it aside from operating spend.
+                      </Text>
+                    </Box>
+                  </Group>
+
+                  <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+                    {savingsPools.map((pool) => (
+                      <Paper
+                        key={pool.name}
+                        p="md"
+                        withBorder
+                        style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: '#F97316' }}
+                      >
+                        <Group justify="space-between" align="flex-start" mb="sm">
+                          <Group gap="xs">
+                            <ThemeIcon size="md" color={pool.color || 'orange'} variant="light">
+                              <IconPigMoney size="1.2rem" />
+                            </ThemeIcon>
+                            <Box>
+                              <Text fw={700} size="sm">{pool.name}</Text>
+                              <Text size="xs" c="dimmed">{pool.description || 'Automated tax & emergency reserve'}</Text>
+                            </Box>
+                          </Group>
+                          <Badge size="xs" color="orange" variant="filled">
+                            {pool.percentage}% AUTO-SAVINGS
+                          </Badge>
+                        </Group>
+
+                        {/* Highlighted Current Saved Reserve */}
+                        <Paper p="sm" my="xs" withBorder style={{ backgroundColor: 'rgba(249, 115, 22, 0.08)', borderColor: '#F97316' }}>
+                          <Text size="10px" fw={700} c="orange.4" style={{ letterSpacing: '0.04em' }}>
+                            CURRENT CASH IN RESERVE
+                          </Text>
+                          <Group justify="space-between" align="baseline">
+                            <Text size="xl" fw={800} c="orange.4" style={{ fontFamily: 'monospace' }}>
+                              ${pool.currentSaved.toFixed(2)}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              {pool.percentage}% of ${netCashBalance.toFixed(2)} cash on hand
+                            </Text>
+                          </Group>
+                        </Paper>
+
+                        <Stack gap={6} my="xs">
+                          <Group justify="space-between">
+                            <Text size="xs" c="dimmed">Lifetime Inflow Allocation (from ${businessStats.revenue.toFixed(2)} Revenue):</Text>
+                            <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
+                          </Group>
+                          <Group justify="space-between">
+                            <Text size="xs" c="dimmed">Taxes / Disbursements Paid Out:</Text>
+                            <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.spent.toFixed(2)}</Text>
+                          </Group>
+                          <Group justify="space-between">
+                            <Text size="xs" c="dimmed">Net Protected Reserve Available:</Text>
+                            <Text size="xs" fw={700} c="orange.4" style={{ fontFamily: 'monospace' }}>
+                              ${pool.currentSaved.toFixed(2)}
+                            </Text>
+                          </Group>
+                        </Stack>
+
+                        <Group gap="xs" mt="md">
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color="orange"
+                            fullWidth
+                            leftSection={<IconPlus size="0.75rem" />}
+                            onClick={() => {
+                              setEditingId(null);
+                              setForm(prev => ({
+                                ...prev,
+                                transaction_type: 'expense',
+                                department: pool.name,
+                                category: pool.name,
+                                amount: '',
+                                description: `Tax payment / ${pool.name} withdrawal`
+                              }));
+                              if (!opened) toggleForm();
+                            }}
+                          >
+                            + Pay Taxes / Disburse From Reserve
+                          </Button>
+                        </Group>
+                      </Paper>
+                    ))}
+                    {savingsPools.length === 0 && (
+                      <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                        <Text size="sm" c="dimmed" style={{ textAlign: 'center' }}>
+                          No active savings pools configured. Visit the Budget Pools tab to designate a pool as a Savings Reserve.
+                        </Text>
+                      </Paper>
+                    )}
+                  </SimpleGrid>
+                </Box>
+
+                {/* Automated Reserve Inflow History */}
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Box>
+                      <Text fw={700} size="sm" style={{ letterSpacing: '0.04em' }}>
+                        AUTOMATED RESERVE INFLOW HISTORY
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        Every time sales income is booked, money automatically routes into your Taxes & Reserves pool.
+                      </Text>
+                    </Box>
+                    <Badge size="xs" variant="outline" color="orange">
+                      {salesTransactions.length} Income Events
+                    </Badge>
+                  </Group>
+
+                  <ScrollArea type="auto">
+                    <Table striped highlightOnHover>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>Date</Table.Th>
+                          <Table.Th>Customer / Description</Table.Th>
+                          <Table.Th>Channel</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Sale Amount</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Auto-Reserve ({savingsRate}%)</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Operating Cash</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {salesTransactions.map(t => {
+                          const amt = t.amount || 0;
+                          const reserveCut = (amt * savingsRate) / 100;
+                          const operatingCut = amt - reserveCut;
+                          return (
+                            <Table.Tr key={t.id}>
+                              <Table.Td style={{ fontFamily: 'monospace', fontSize: '12px' }}>{t.date}</Table.Td>
+                              <Table.Td>
+                                <Text size="xs" fw={600}>{t.customer || t.description || 'Customer Sale'}</Text>
+                                {t.customer && t.description && t.customer !== t.description && (
+                                  <Text size="10px" c="dimmed">{t.description}</Text>
+                                )}
+                              </Table.Td>
+                              <Table.Td>
+                                <Badge size="xs" variant="subtle" color="cyan">{t.location || 'Direct'}</Badge>
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: '#10B981' }}>
+                                +${amt.toFixed(2)}
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: '#F97316' }}>
+                                +${reserveCut.toFixed(2)}
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#2DD4BF' }}>
+                                +${operatingCut.toFixed(2)}
+                              </Table.Td>
+                            </Table.Tr>
+                          );
+                        })}
+                        {salesTransactions.length === 0 && (
+                          <Table.Tr>
+                            <Table.Td colSpan={6} style={{ textAlign: 'center', color: '#777', padding: '16px' }}>
+                              No sales income transactions recorded yet.
+                            </Table.Td>
+                          </Table.Tr>
+                        )}
+                      </Table.Tbody>
+                    </Table>
+                  </ScrollArea>
+                </Paper>
+
+                {/* Business Bank Savings Accounts (Optional Physical Accounts) */}
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Title order={4} mb="md">Business Bank Savings Checkpoints</Title>
+                  <Grid>
+                    <Grid.Col span={{ base: 12, md: 4 }}>
+                      <NumberInput
+                        label="Account Balance Amount"
+                        prefix="$"
+                        value={savingForm.amount}
+                        onChange={val => setSavingForm({...savingForm, amount: val})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 6, md: 4 }}>
+                      <DateInput
+                        firstDayOfWeek={0}
+                        label="Update Date"
+                        value={savingForm.date}
+                        onChange={val => setSavingForm({...savingForm, date: val})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 6, md: 4 }}>
+                      <Select
+                        label="Savings Account"
+                        data={savingsAccounts.map(acc => acc.name)}
+                        value={savingForm.account_name}
+                        onChange={val => setSavingForm({...savingForm, account_name: val})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={12}>
+                      <TextInput
+                        label="Notes / Checkpoint Info"
+                        placeholder="e.g. End of month bank balance checkpoint, tax escrow balance"
+                        value={savingForm.notes || ''}
+                        onChange={e => setSavingForm({...savingForm, notes: e.target.value})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={12}>
+                      <Group justify="flex-end">
+                        <Button color="orange" onClick={handleSavingSubmit} loading={isSubmitting} disabled={isSubmitting}>
+                          RECORD BANK BALANCE
+                        </Button>
+                      </Group>
+                    </Grid.Col>
+                  </Grid>
+                </Paper>
+              </Stack>
+            );
+          })()}
 
           {/* VIEW: SETTINGS */}
           {view === 'settings' && (
@@ -7052,12 +7538,16 @@ export default function App() {
                   <ThemeIcon variant="light" color="cyan" size="sm">
                     <IconUsers size="1rem" />
                   </ThemeIcon>
-                  <Title order={4}>Household Profiles &amp; Members</Title>
+                  <Title order={4}>{isBusinessMode ? 'Team Members & Staff Profiles' : 'Household Profiles & Members'}</Title>
                 </Group>
                 <Text size="xs" c="dimmed" mb="md">
-                  {settings.multiUserEnabled 
-                    ? "Configure the profiles tracked in your budget. You can customize names, add partner/roommate profiles, or reduce to a single user."
-                    : "Operating in single-user mode. You can customize your profile name and color below. To track multiple people, toggle Multiple Users above."}
+                  {isBusinessMode
+                    ? (settings.multiUserEnabled 
+                        ? "Configure employee, contractor, and team member profiles used for transaction attribution, payroll, and payouts."
+                        : "Operating in solo mode. You can customize your member name and color below. Toggle multiple members above to add staff.")
+                    : (settings.multiUserEnabled 
+                        ? "Configure the profiles tracked in your budget. You can customize names, add partner/roommate profiles, or reduce to a single user."
+                        : "Operating in single-user mode. You can customize your profile name and color below. To track multiple people, toggle Multiple Users above.")}
                 </Text>
 
                 <Stack gap="xs" mb="md">
@@ -7111,14 +7601,14 @@ export default function App() {
                     color="teal"
                     leftSection={<IconPlus size="0.9rem" />}
                     onClick={() => {
-                      const newName = `User ${settings.users.length + 1}`;
+                      const newName = isBusinessMode ? `Staff ${settings.users.length + 1}` : `User ${settings.users.length + 1}`;
                       setSettings({
                         ...settings,
                         users: [...settings.users, { name: newName, color: 'blue' }]
                       });
                     }}
                   >
-                    ADD PROFILE
+                    {isBusinessMode ? 'ADD TEAM MEMBER' : 'ADD PROFILE'}
                   </Button>
                 )}
               </Paper>
@@ -7129,17 +7619,19 @@ export default function App() {
                   <ThemeIcon variant="light" color="teal" size="sm">
                     <IconCreditCard size="1rem" />
                   </ThemeIcon>
-                  <Title order={4}>Payment Methods</Title>
+                  <Title order={4}>{isBusinessMode ? 'Business Funding & Payment Methods' : 'Payment Methods'}</Title>
                 </Group>
                 <Text size="xs" c="dimmed" mb="md">
-                  Manage the payment methods available in transaction logs and filter panels.
+                  {isBusinessMode 
+                    ? "Manage funding channels for company credit cards, business checking, cash, and employee reimbursement."
+                    : "Manage the payment methods available in transaction logs and filter panels."}
                 </Text>
 
                 <Group mb="md">
                   <TextInput
                     id="new-payment-method-input"
                     size="xs"
-                    placeholder="e.g. Apple Pay, Chase Sapphire"
+                    placeholder={isBusinessMode ? "e.g. Chase Business, Amex Corporate, Petty Cash" : "e.g. Apple Pay, Chase Sapphire"}
                     style={{ flex: 1, maxWidth: 300 }}
                   />
                   <Button
@@ -7148,12 +7640,22 @@ export default function App() {
                     onClick={() => {
                       const input = document.getElementById('new-payment-method-input');
                       const val = input.value.trim();
-                      if (val && !settings.paymentMethods.includes(val)) {
-                        setSettings({
-                          ...settings,
-                          paymentMethods: [...settings.paymentMethods, val]
-                        });
-                        input.value = '';
+                      if (isBusinessMode) {
+                        const currentMethods = settings.businessPaymentMethods || DEFAULT_SETTINGS_OBJ.businessPaymentMethods;
+                        if (val && !currentMethods.includes(val)) {
+                          const updated = { ...settings, businessPaymentMethods: [...currentMethods, val] };
+                          setSettings(updated);
+                          syncSettingsToCloud(updated);
+                          input.value = '';
+                        }
+                      } else {
+                        const currentMethods = settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods;
+                        if (val && !currentMethods.includes(val)) {
+                          const updated = { ...settings, paymentMethods: [...currentMethods, val] };
+                          setSettings(updated);
+                          syncSettingsToCloud(updated);
+                          input.value = '';
+                        }
                       }
                     }}
                   >
@@ -7162,17 +7664,27 @@ export default function App() {
                 </Group>
 
                 <Group gap="xs" wrap="wrap">
-                  {settings.paymentMethods.map(m => (
+                  {(isBusinessMode 
+                    ? (settings.businessPaymentMethods || DEFAULT_SETTINGS_OBJ.businessPaymentMethods)
+                    : (settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods)
+                  ).map(m => (
                     <Badge key={m} variant="outline" color="gray" size="md" rightSection={
                       <ActionIcon 
                         variant="transparent" 
                         size="xs" 
                         color="red"
                         onClick={() => {
-                          setSettings({
-                            ...settings,
-                            paymentMethods: settings.paymentMethods.filter(x => x !== m)
-                          });
+                          if (isBusinessMode) {
+                            const currentMethods = settings.businessPaymentMethods || DEFAULT_SETTINGS_OBJ.businessPaymentMethods;
+                            const updated = { ...settings, businessPaymentMethods: currentMethods.filter(x => x !== m) };
+                            setSettings(updated);
+                            syncSettingsToCloud(updated);
+                          } else {
+                            const currentMethods = settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods;
+                            const updated = { ...settings, paymentMethods: currentMethods.filter(x => x !== m) };
+                            setSettings(updated);
+                            syncSettingsToCloud(updated);
+                          }
                         }}
                       >
                         <IconX size="0.75rem" />
@@ -7278,30 +7790,42 @@ export default function App() {
 
               {/* Income & Math Settings */}
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                <Title order={4} mb="xs">Income & Baseline Settings</Title>
+                <Title order={4} mb="xs">{isBusinessMode ? "Revenue Baseline & Targets" : "Income & Baseline Settings"}</Title>
                 <Grid>
-                  <Grid.Col span={{ base: 12, md: 6 }}>
+                  <Grid.Col span={{ base: 12, md: isBusinessMode ? 12 : 6 }}>
                     <NumberInput
-                      label="Manual Monthly Income Baseline Target"
+                      label={isBusinessMode ? "Monthly Revenue Baseline Target" : "Manual Monthly Income Baseline Target"}
                       prefix="$"
                       value={settings.manualIncome}
-                      onChange={val => setSettings({...settings, manualIncome: String(val || 0)})}
+                      onChange={val => {
+                        const updated = { ...settings, manualIncome: String(val || 0) };
+                        setSettings(updated);
+                        syncSettingsToCloud(updated);
+                      }}
                     />
                     <Text size="xs" c="dimmed" mt={4}>
-                      Used for baseline cashflow analysis when no explicit income transactions are entered.
+                      {isBusinessMode 
+                        ? "Used as an expected monthly revenue target for cashflow pacing and average projections."
+                        : "Used for baseline cashflow analysis when no explicit income transactions are entered."}
                     </Text>
                   </Grid.Col>
-                  <Grid.Col span={{ base: 12, md: 6 }}>
-                    <Checkbox
-                      mt="xl"
-                      label="Enable Charitable Giving / Tithing Inference Mode"
-                      checked={settings.tithingEnabled}
-                      onChange={e => setSettings({...settings, tithingEnabled: e.currentTarget.checked})}
-                    />
-                    <Text size="xs" c="dimmed" mt={4}>
-                      Infers gross and take-home income mathematically based on a 10% tithing or giving principle.
-                    </Text>
-                  </Grid.Col>
+                  {!isBusinessMode && (
+                    <Grid.Col span={{ base: 12, md: 6 }}>
+                      <Checkbox
+                        mt="xl"
+                        label="Enable Charitable Giving / Tithing Inference Mode"
+                        checked={settings.tithingEnabled}
+                        onChange={e => {
+                          const updated = { ...settings, tithingEnabled: e.currentTarget.checked };
+                          setSettings(updated);
+                          syncSettingsToCloud(updated);
+                        }}
+                      />
+                      <Text size="xs" c="dimmed" mt={4}>
+                        Infers gross and take-home income mathematically based on a 10% tithing or giving principle.
+                      </Text>
+                    </Grid.Col>
+                  )}
                 </Grid>
               </Paper>
 

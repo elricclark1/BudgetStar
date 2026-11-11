@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 - Added account-level Beta Channel gating so public and standard signed-in users remain on `v2.3.0` Stable while allowlisted beta accounts (`elric.projects@gmail.com`) receive `v2.3.2b` Beta with a channel toggle switch in Settings.
 - Added dedicated top-level Budget Pools tab with interactive Recharts donut/pie distribution chart, live spend tracking, and inline percentage tuning.
 - Built a dynamic Income & Cash Simulator for budget pools to estimate exact dollar budgets per category from any simulated cash amount (e.g. $100 base) or live balances.
+- Added dedicated Business Reserves & Savings tab (`view === 'savings'`) that automatically routes income and cash into protected savings pools (e.g. 15% Taxes & Reserves automatically setting aside $45.00 from $300.00 cash on hand), complete with cashflow partition bars and an automated reserve inflow ledger.
+- Added pool classification support (`type: 'savings'` vs `type: 'budget'`) cleanly distinguishing automated cash set-aside reserves from operational spending allowances.
 - Integrated spreadsheet-aligned business transaction attributes, including business driving mileage tracking (`miles`), marketplace/channel attribution (`location`), Nextcloud receipt attachments (`nextcloud_file_url`), and out-of-pocket owner reimbursement tracking (`is_reimbursed`).
 - Added inventory catalog attributes for hardware testing status (`tested_status`), source location (`source_location`), and listing channel (`listing_channel`).
 - Added a toggle switch in Settings for Product SKU & Item Codes (off by default), cleanly hiding SKU input fields and table columns across products and inventory for name-focused hardware catalogs.
@@ -19,14 +21,16 @@ All notable changes to this project will be documented in this file.
 - Moved Dedicated Budget Pools from Settings into its own full-featured navigation window with real-time spending progress bars.
 - Refactored Business Mode Dashboard from discretionary personal spending pace to true business budget tracking with 5 key metrics: Gross Revenue, Total Expenses, Net Cash Balance, Business Miles, and Inventory Asset Value.
 - Refined reimbursement architecture in Business Mode to model employer-to-employee repayments rather than personal expense deductions, cleanly distinguishing direct company payments (`Company Credit Card`, `Company Debit Card`, `Business Checking`) from employee out-of-pocket expenses (`Employee Reimbursement`).
+- Polished Settings and navigation in Business Mode: removed personal tithing controls, scoped Payment Methods to company funding channels (`businessPaymentMethods`), and renamed member attribution to "Team Members & Payroll Profiles".
 - Added interactive one-click reimbursement status toggles on business log items (`REIMBURSED` vs `PENDING`) and restricted pending reimbursement metrics exclusively to unpaid employee out-of-pocket expenses.
 - Removed workspace mode-switching toggle controls from both the header and Settings so workspace mode (Personal Finance vs. Business & Inventory) is permanently locked upon account creation, preventing cross-ledger corruption.
 
 ### Fixed
+- Fixed reimbursement expense calculation across trends, cashflow, category charts, and goals in Business Mode so company repayments are counted as actual business costs.
 - Corrected Business Mode cash balance and expense tracking so reimbursed owner expenses count as actual business costs, accurately calculating the Net Cash Balance as $300.00 ($527.13 revenue minus $227.13 expenses) matching the spreadsheet.
 
 ### Removed
-- Removed the Savings tab and window when operating in Business Mode, reserving savings account tracking strictly for Personal Finance.
+- Removed the personal Savings view when operating in Business Mode, replacing it with the dedicated Business Reserves & Savings dashboard.
 
 ---
 
