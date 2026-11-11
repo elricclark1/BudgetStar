@@ -4017,11 +4017,11 @@ export default function App() {
                         <ThemeIcon variant="light" color="cyan" size="md">
                           <IconBriefcase size="1.1rem" />
                         </ThemeIcon>
-                        <Title order={4}>Income Allocation &amp; Budget Pools</Title>
+                        <Title order={4}>Available Cash by Budget Pool</Title>
                         <Badge size="xs" color="cyan" variant="outline">AUTO-PARTITIONED</Badge>
                       </Group>
                       <Text size="xs" c="dimmed" mt={2}>
-                        Every dollar of revenue is automatically distributed across your dedicated budget pools. Spending is deducted against pool allocations.
+                        Live cash available to spend or held in reserve across each dedicated pool.
                       </Text>
                     </div>
                     <Group gap="xs" wrap="wrap">
@@ -4130,38 +4130,27 @@ export default function App() {
                             {pool.description}
                           </Text>
 
-                          <Group justify="space-between" align="baseline" my={4}>
-                            <Text size="xs" c="dimmed">Allocated:</Text>
-                            <Text size="xs" fw={700} ff="monospace">
-                              ${pool.allocated.toFixed(2)}
+                          <Box my="sm">
+                            <Text size="10px" c="dimmed" fw={700} style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                              {pool.isSavingsPool ? 'Cash in Reserve' : 'Available Cash'}
                             </Text>
-                          </Group>
-
-                          <Group justify="space-between" align="baseline" mb={4}>
-                            <Text size="xs" c="dimmed">Spent:</Text>
-                            <Text size="xs" fw={700} ff="monospace" c={pool.spent > pool.allocated ? 'red.4' : undefined}>
-                              ${pool.spent.toFixed(2)}
-                            </Text>
-                          </Group>
-
-                          <Progress
-                            value={pool.percentUsed}
-                            color={pool.isOverBudget ? 'red' : pool.color}
-                            size="sm"
-                            radius="xl"
-                            my="xs"
-                          />
-
-                          <Group justify="space-between" align="center" mt={6}>
-                            <Text size="xs" c="dimmed">{pool.isSavingsPool ? "Cash in Reserve:" : "Pool Balance:"}</Text>
-                            <Badge
-                              size="xs"
-                              variant={pool.isOverBudget ? 'filled' : 'light'}
-                              color={pool.isOverBudget ? 'red' : (pool.isSavingsPool ? 'orange' : (pool.balance > 0 ? 'green' : 'gray'))}
+                            <Text
+                              fz={{ base: '1.4rem', sm: '1.65rem' }}
+                              fw={800}
+                              ff="monospace"
+                              my={2}
+                              c={pool.isSavingsPool ? 'orange.4' : (pool.balance >= 0 ? 'teal.4' : 'red.4')}
                             >
-                              {pool.isSavingsPool ? `+$${pool.currentSaved.toFixed(2)}` : (pool.balance >= 0 ? `+$${pool.balance.toFixed(2)}` : `-$${Math.abs(pool.balance).toFixed(2)}`)}
-                            </Badge>
-                          </Group>
+                              {pool.isSavingsPool
+                                ? `+$${pool.currentSaved.toFixed(2)}`
+                                : (pool.balance >= 0 ? `+$${pool.balance.toFixed(2)}` : `-$${Math.abs(pool.balance).toFixed(2)}`)}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              {pool.isSavingsPool
+                                ? `${pool.percentage}% set aside from net cash`
+                                : (pool.spent > 0 ? `Spent: $${pool.spent.toFixed(2)}` : 'Full allowance available')}
+                            </Text>
+                          </Box>
                         </div>
 
                         <Button
