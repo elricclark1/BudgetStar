@@ -808,6 +808,9 @@ export default function App() {
     if (!isBusinessMode && (view === 'inventory' || view === 'pools')) {
       setView('dashboard');
     }
+    if (isBusinessMode && view === 'goals') {
+      setView('pools');
+    }
   }, [settings.assetsEnabled, isBusinessMode, view]);
 
   // Budget Pool Management Helpers
@@ -2885,7 +2888,7 @@ export default function App() {
           )}
           {isBusinessMode && (
             <NavLink
-              label="Budget Pools"
+              label="Department Budget Pools"
               leftSection={<IconChartPie size="1.1rem" />}
               active={view === 'pools'}
               onClick={() => { setView('pools'); if (mobileOpened) closeMobile(); }}
@@ -2913,13 +2916,15 @@ export default function App() {
             onClick={() => { setView('log'); if (mobileOpened) closeMobile(); }}
             styles={{ label: { fontWeight: 600 } }}
           />
-          <NavLink
-            label={isBusinessMode ? "Department Budgets" : "Budget Goals"}
-            leftSection={<IconTarget size="1.1rem" />}
-            active={view === 'goals'}
-            onClick={() => { setView('goals'); if (mobileOpened) closeMobile(); }}
-            styles={{ label: { fontWeight: 600 } }}
-          />
+          {!isBusinessMode && (
+            <NavLink
+              label="Budget Goals"
+              leftSection={<IconTarget size="1.1rem" />}
+              active={view === 'goals'}
+              onClick={() => { setView('goals'); if (mobileOpened) closeMobile(); }}
+              styles={{ label: { fontWeight: 600 } }}
+            />
+          )}
           <NavLink
             label={isBusinessMode ? "Recurring Overhead" : "Subscriptions"}
             leftSection={<IconRepeat size="1.1rem" />}
@@ -4194,25 +4199,26 @@ export default function App() {
                 </Paper>
               )}
 
-              {/* Category Battery Goals / Department Budgets */}
-              <div>
-                <Group justify="space-between" align="center" mb="md">
-                  <Group gap="xs">
-                    <ThemeIcon variant="light" color="teal" size="sm">
-                      <IconTarget size="1rem" />
-                    </ThemeIcon>
-                    <Title order={4}>{isBusinessMode ? 'Department Budgets & Allocation Pacing' : 'Budget Goals'}</Title>
+              {/* Personal Category Battery Goals */}
+              {!isBusinessMode && (
+                <div>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Group gap="xs">
+                      <ThemeIcon variant="light" color="teal" size="sm">
+                        <IconTarget size="1rem" />
+                      </ThemeIcon>
+                      <Title order={4}>Budget Goals</Title>
+                    </Group>
+                    <Button 
+                      variant="subtle" 
+                      size="xs" 
+                      color="teal" 
+                      leftSection={<IconPlus size="0.85rem" />}
+                      onClick={() => setView('goals')}
+                    >
+                      ADD GOAL
+                    </Button>
                   </Group>
-                  <Button 
-                    variant="subtle" 
-                    size="xs" 
-                    color="teal" 
-                    leftSection={<IconPlus size="0.85rem" />}
-                    onClick={() => setView('goals')}
-                  >
-                    {isBusinessMode ? 'ADD DEPARTMENT BUDGET' : 'ADD GOAL'}
-                  </Button>
-                </Group>
 
                 {scopedGoals.length === 0 ? (
                   <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', textAlign: 'center' }}>
@@ -4344,6 +4350,7 @@ export default function App() {
                   </SimpleGrid>
                 )}
               </div>
+            )}
 
               {/* Dashboard Analytics Grid: Spending by Category & Monthly Trend */}
               <Grid>
@@ -4909,13 +4916,13 @@ export default function App() {
                     <Box>
                       <Group gap="xs" align="center" mb={4}>
                         <IconChartPie size="1.4rem" color="#14B8A6" />
-                        <Title order={3}>Dedicated Budget Pools</Title>
+                        <Title order={3}>Department Budget Pools</Title>
                         <Badge size="sm" color={totalPercentage === 100 ? 'teal' : (totalPercentage > 100 ? 'red' : 'yellow')} variant="light">
                           {totalPercentage}% ALLOCATED
                         </Badge>
                       </Group>
                       <Text size="sm" c="dimmed">
-                        Category percentage allocation rules that automatically calculate budget estimates whenever business income or cash is recorded.
+                        Department allocation percentages that automatically partition your company's cash balance into live operating budgets and protected reserves.
                       </Text>
                     </Box>
                     <Button
@@ -6039,8 +6046,8 @@ export default function App() {
             </Stack>
           )}
 
-          {/* VIEW: BUDGET GOALS / DEPARTMENT BUDGETS */}
-          {view === 'goals' && (
+          {/* VIEW: PERSONAL BUDGET GOALS */}
+          {view === 'goals' && !isBusinessMode && (
             <Stack gap="xl">
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">
@@ -8112,7 +8119,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                           <Text size="xs" c="teal.4" fw={700}>Current Beta</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
-                          Switched Budget Pools to calculate available budgets directly from your live cash balance (e.g. 20% of $300 cash = $60 available budget for Operations &amp; Tools), ensuring pools always match liquid cash on hand. Added Available Funds metric to the main Business Dashboard (calculating net cash balance minus automated savings set-asides) with instant navigation to Reserves &amp; Savings, plus an inline cash partition formula banner. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation, re-added dedicated Business Reserves dashboard, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
+                          Merged Department Budgets and Budget Pools into a single unified &ldquo;Department Budget Pools&rdquo; tab, removing duplicate goal sections from the Business dashboard. Switched Budget Pools to calculate available budgets directly from your live cash balance (e.g. 20% of $300 cash = $60 available budget for Operations &amp; Tools), ensuring pools always match liquid cash on hand. Added Available Funds metric to the main Business Dashboard (calculating net cash balance minus automated savings set-asides) with instant navigation to Reserves &amp; Savings, plus an inline cash partition formula banner. Standardized revenue logging so incoming income automatically designates Department / Budget Pool as N/A (Auto-Allocated Across Pools) to partition across all pools according to target percentages, while business expenses allow selecting and deducting from a specific budget pool. Built dedicated Budget Pools view with live pie chart breakdown and interactive income/cash simulation, re-added dedicated Business Reserves dashboard, replaced owner draws with employee payouts (&ldquo;Pay Employee&rdquo;) with staff selector, added toggleable SKU codes in Settings, and refined employee reimbursement expense reconciliation.
                         </Text>
                       </Paper>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>

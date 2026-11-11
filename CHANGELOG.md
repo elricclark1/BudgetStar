@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - Added Available Funds as a base mode option in the Dedicated Budget Pools simulator to evaluate instant category allocations against unrestricted operating capital.
 
 ### Changed
+- Merged Department Budgets and Budget Pools in Business Mode into a single unified "Department Budget Pools" navigation tab, eliminating duplicate goal battery sections from the main dashboard.
 - Aligned Budget Pools to calculate category budgets directly from the live net cash balance (e.g., 20% of $300 cash = $60 available budget for Operations & Tools), ensuring pool budgets always correspond directly to the company's liquid cash on hand.
 - Standardized revenue transaction logging so Department / Budget Pool automatically designates as `N/A (Auto-Allocated Across Pools)`, reflecting that incoming business revenue is automatically partitioned across all active budget pools according to their target percentages, while expense transactions allow selecting and deducting from a specific budget pool.
 - Streamlined transaction ledger display with an `AUTO-ALLOCATED` badge for all revenue transactions and consistent pool name badges for business expenses.
@@ -35,6 +36,7 @@ All notable changes to this project will be documented in this file.
 - Corrected Business Mode cash balance and expense tracking so reimbursed owner expenses count as actual business costs, accurately calculating the Net Cash Balance as $300.00 ($527.13 revenue minus $227.13 expenses) matching the spreadsheet.
 
 ### Removed
+- Removed the separate "Department Budgets" tab in Business Mode, unifying all department budget allocation and tracking under "Department Budget Pools".
 - Removed the personal Savings view when operating in Business Mode, replacing it with the dedicated Business Reserves & Savings dashboard.
 
 ---
