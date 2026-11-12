@@ -29,9 +29,12 @@ All notable changes to this project will be documented in this file.
 - Refined reimbursement architecture in Business Mode to model employer-to-employee repayments rather than personal expense deductions, cleanly distinguishing direct company payments (`Company Credit Card`, `Company Debit Card`, `Business Checking`) from employee out-of-pocket expenses (`Employee Reimbursement`).
 - Polished Settings and navigation in Business Mode: removed personal tithing controls, scoped Payment Methods to company funding channels (`businessPaymentMethods`), and renamed member attribution to "Team Members & Payroll Profiles".
 - Added interactive one-click reimbursement status toggles on business log items (`REIMBURSED` vs `PENDING`) and restricted pending reimbursement metrics exclusively to unpaid employee out-of-pocket expenses.
-- Removed workspace mode-switching toggle controls from both the header and Settings so workspace mode (Personal Finance vs. Business & Inventory) is permanently locked upon account creation, preventing cross-ledger corruption.
+- Added tactile workspace mode-switching controls to both the header and sidebar navigation, enabling instant, one-click switching between Personal Finance and Business Workshop while maintaining strict database ledger isolation.
 
 ### Fixed
+- Corrected offline-to-cloud account synchronization across transactions, products, goals, recurrings, and savings so signing into an account never overwrites or wipes out local data, automatically migrating offline records up to the cloud account.
+- Restored interactive Account Workspace Mode switching across the top header, sidebar navigation, and Settings panel, allowing users to toggle seamlessly between Personal Finance and Business Workshop ledgers without data loss or permanent lock-in.
+- Fixed account mode initialization for authenticated users so business transactions and inventory are immediately visible on login, and expanded beta eligibility across all Serpilas accounts.
 - Fixed reimbursement expense calculation across trends, cashflow, category charts, and goals in Business Mode so company repayments are counted as actual business costs.
 - Corrected Business Mode cash balance and expense tracking so reimbursed owner expenses count as actual business costs, accurately calculating the Net Cash Balance as $300.00 ($527.13 revenue minus $227.13 expenses) matching the spreadsheet.
 

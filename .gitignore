@@ -13,6 +13,7 @@ build/
 
 # Database and local data
 *.db
+*.sqlite
 *.db-journal
 *.db-wal
 *.db-shm

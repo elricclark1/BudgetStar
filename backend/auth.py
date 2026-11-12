@@ -20,7 +20,7 @@ MAX_USER_STORAGE_BYTES = int(os.getenv("MAX_USER_STORAGE_BYTES", 1024 * 1024 * 1
 # Beta Access Allowlist (comma-separated emails)
 BETA_ALLOWED_EMAILS = {
     e.strip().lower()
-    for e in os.getenv("BETA_ALLOWED_EMAILS", "elric.projects@gmail.com").split(",")
+    for e in os.getenv("BETA_ALLOWED_EMAILS", "elric.projects@gmail.com,elricclark1@gmail.com").split(",")
     if e.strip()
 }
 

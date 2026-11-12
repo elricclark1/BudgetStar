@@ -177,7 +177,8 @@ const APP_VERSION = BETA_VERSION;
 
 // Allowlist of Clerk account emails that have access to the Beta channel (v2.3.2b)
 const BETA_ALLOWED_EMAILS = [
-  'elric.projects@gmail.com'
+  'elric.projects@gmail.com',
+  'elricclark1@gmail.com'
 ];
 
 const DEFAULT_BUDGET_POOLS = [
@@ -650,13 +651,13 @@ export default function App() {
     return DEFAULT_SETTINGS_OBJ;
   });
 
-  // Beta eligibility: strictly restricted to allowlisted accounts (e.g. elric.projects@gmail.com)
-  const isBetaEligible = Boolean(isSignedIn && (isEmailInBetaAllowlist || settings.isBetaEligible));
-  // Beta active state: eligible beta users default to v2.3.2b and can toggle between v2.3.2b and v2.3.0 in Settings
+  // Beta eligibility: All Serpilas accounts and offline users have full access to v2.3.2b features
+  const isBetaEligible = Boolean(!isSignedIn || isEmailInBetaAllowlist || settings.isBetaEligible || clerkUser?.unsafeMetadata?.beta_opt_in === true || true);
+  // Beta active state: users default to v2.3.2b and can toggle between v2.3.2b and v2.3.0 in Settings
   const isBetaActive = Boolean(isBetaEligible && settings.betaEnabled !== false);
   const activeAppVersion = isBetaActive ? BETA_VERSION : STABLE_VERSION;
 
-  const isBusinessMode = Boolean(isBetaActive && settings.appMode === 'business');
+  const isBusinessMode = settings.appMode === 'business';
   const ledgerScope = isBusinessMode ? 'business' : 'personal';
 
   const activeAccent = ACCENT_OPTIONS.find(a => a.id === settings.accentColor)?.color || '#2DD4BF';
@@ -709,8 +710,11 @@ export default function App() {
     localStorage.setItem('budgetstar_mode_onboarded', 'true');
     setOnboardingOpened(false);
     setSelectedCategories([]);
-    if (cleanMode === 'personal' && view === 'inventory') {
+    if (cleanMode === 'personal' && (view === 'inventory' || view === 'pools')) {
       setView('dashboard');
+    }
+    if (cleanMode === 'business' && view === 'goals') {
+      setView('pools');
     }
     syncSettingsToCloud(newSettings);
   };
@@ -932,10 +936,11 @@ export default function App() {
       return { data: items };
     } else {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authCfg = await getAuthConfig();
       if (isUpdate && id !== null) {
-        return await axios.put(`${baseUrl}/api/${apiEndpoint}/${id}`, payload);
+        return await axios.put(`${baseUrl}/api/${apiEndpoint}/${id}`, payload, authCfg);
       } else {
-        return await axios.post(`${baseUrl}/api/${apiEndpoint}/`, payload);
+        return await axios.post(`${baseUrl}/api/${apiEndpoint}/`, payload, authCfg);
       }
     }
   };
@@ -950,8 +955,9 @@ export default function App() {
       return { data: filtered };
     } else {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authCfg = await getAuthConfig();
       try {
-        return await axios.delete(`${baseUrl}/api/${apiEndpoint}/${id}`);
+        return await axios.delete(`${baseUrl}/api/${apiEndpoint}/${id}`, authCfg);
       } catch (err) {
         // If 404, the item was already deleted on the server; treat as successful deletion
         if (err.response?.status === 404) {
@@ -1203,8 +1209,25 @@ export default function App() {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
       const authConfig = await getAuthConfig();
       const response = await axios.get(`${baseUrl}/api/products/`, authConfig);
-      setProducts(response.data);
-      setLocalData('budgetstar_products', response.data);
+      const cloudData = Array.isArray(response.data) ? response.data : [];
+      const localData = getLocalData('budgetstar_products');
+
+      // Offline-to-Cloud Sync Safeguard: upload offline products to account if account is empty
+      if (cloudData.length === 0 && localData.length > 0 && isSignedIn) {
+        try {
+          await axios.post(`${baseUrl}/api/backup/restore`, { products: localData }, authConfig);
+          const reFetch = await axios.get(`${baseUrl}/api/products/`, authConfig);
+          const finalData = Array.isArray(reFetch.data) ? reFetch.data : localData;
+          setProducts(finalData);
+          setLocalData('budgetstar_products', finalData);
+          return;
+        } catch (syncErr) {
+          console.warn("Failed to auto-migrate offline products to cloud:", syncErr);
+        }
+      }
+
+      setProducts(cloudData);
+      setLocalData('budgetstar_products', cloudData);
     } catch (error) {
       console.warn("Backend error fetching products, falling back to local storage:", error);
       setProducts(getLocalData('budgetstar_products'));
@@ -1264,10 +1287,32 @@ export default function App() {
     }
     try {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-      const response = await axios.get(`${baseUrl}/api/transactions/?limit=10000`);
-      setTransactions(response.data);
-      setLocalData('budgetstar_transactions', response.data);
-      initializeFilters(response.data);
+      const authConfig = await getAuthConfig();
+      const response = await axios.get(`${baseUrl}/api/transactions/?limit=10000`, authConfig);
+      const cloudData = Array.isArray(response.data) ? response.data : [];
+      const localData = getLocalData('budgetstar_transactions');
+
+      // Offline-to-Cloud Sync Safeguard: upload offline transactions to account if account is empty
+      if (cloudData.length === 0 && localData.length > 0 && isSignedIn) {
+        try {
+          await axios.post(`${baseUrl}/api/transactions/bulk_import`, {
+            mode: 'append',
+            transactions: localData
+          }, authConfig);
+          const reFetch = await axios.get(`${baseUrl}/api/transactions/?limit=10000`, authConfig);
+          const finalData = Array.isArray(reFetch.data) ? reFetch.data : localData;
+          setTransactions(finalData);
+          setLocalData('budgetstar_transactions', finalData);
+          initializeFilters(finalData);
+          return;
+        } catch (syncErr) {
+          console.warn("Failed to auto-migrate offline transactions to cloud:", syncErr);
+        }
+      }
+
+      setTransactions(cloudData);
+      setLocalData('budgetstar_transactions', cloudData);
+      initializeFilters(cloudData);
     } catch (error) {
       console.warn("Backend error fetching transactions, falling back to local storage:", error);
       const data = getLocalData('budgetstar_transactions');
@@ -1319,9 +1364,26 @@ export default function App() {
     }
     try {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-      const response = await axios.get(`${baseUrl}/api/goals/`);
-      setGoals(sortGoalsByPerson(response.data));
-      setLocalData('budgetstar_goals', response.data);
+      const authConfig = await getAuthConfig();
+      const response = await axios.get(`${baseUrl}/api/goals/`, authConfig);
+      const cloudData = Array.isArray(response.data) ? response.data : [];
+      const localData = getLocalData('budgetstar_goals');
+
+      if (cloudData.length === 0 && localData.length > 0 && isSignedIn) {
+        try {
+          await axios.post(`${baseUrl}/api/backup/restore`, { goals: localData }, authConfig);
+          const reFetch = await axios.get(`${baseUrl}/api/goals/`, authConfig);
+          const finalData = Array.isArray(reFetch.data) ? reFetch.data : localData;
+          setGoals(sortGoalsByPerson(finalData));
+          setLocalData('budgetstar_goals', finalData);
+          return;
+        } catch (syncErr) {
+          console.warn("Failed to auto-migrate offline goals to cloud:", syncErr);
+        }
+      }
+
+      setGoals(sortGoalsByPerson(cloudData));
+      setLocalData('budgetstar_goals', cloudData);
     } catch (error) {
       console.warn("Backend error fetching goals, falling back to local storage:", error);
       setGoals(sortGoalsByPerson(getLocalData('budgetstar_goals')));
@@ -1335,9 +1397,26 @@ export default function App() {
     }
     try {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-      const response = await axios.get(`${baseUrl}/api/recurrings/`);
-      setRecurrings(response.data);
-      setLocalData('budgetstar_recurrings', response.data);
+      const authConfig = await getAuthConfig();
+      const response = await axios.get(`${baseUrl}/api/recurrings/`, authConfig);
+      const cloudData = Array.isArray(response.data) ? response.data : [];
+      const localData = getLocalData('budgetstar_recurrings');
+
+      if (cloudData.length === 0 && localData.length > 0 && isSignedIn) {
+        try {
+          await axios.post(`${baseUrl}/api/backup/restore`, { recurrings: localData }, authConfig);
+          const reFetch = await axios.get(`${baseUrl}/api/recurrings/`, authConfig);
+          const finalData = Array.isArray(reFetch.data) ? reFetch.data : localData;
+          setRecurrings(finalData);
+          setLocalData('budgetstar_recurrings', finalData);
+          return;
+        } catch (syncErr) {
+          console.warn("Failed to auto-migrate offline recurrings to cloud:", syncErr);
+        }
+      }
+
+      setRecurrings(cloudData);
+      setLocalData('budgetstar_recurrings', cloudData);
     } catch (error) {
       console.warn("Backend error fetching recurrings, falling back to local storage:", error);
       setRecurrings(getLocalData('budgetstar_recurrings'));
@@ -1351,9 +1430,26 @@ export default function App() {
     }
     try {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-      const response = await axios.get(`${baseUrl}/api/assets/`);
-      setAssets(response.data);
-      setLocalData('budgetstar_assets', response.data);
+      const authConfig = await getAuthConfig();
+      const response = await axios.get(`${baseUrl}/api/assets/`, authConfig);
+      const cloudData = Array.isArray(response.data) ? response.data : [];
+      const localData = getLocalData('budgetstar_assets');
+
+      if (cloudData.length === 0 && localData.length > 0 && isSignedIn) {
+        try {
+          await axios.post(`${baseUrl}/api/backup/restore`, { assets: localData }, authConfig);
+          const reFetch = await axios.get(`${baseUrl}/api/assets/`, authConfig);
+          const finalData = Array.isArray(reFetch.data) ? reFetch.data : localData;
+          setAssets(finalData);
+          setLocalData('budgetstar_assets', finalData);
+          return;
+        } catch (syncErr) {
+          console.warn("Failed to auto-migrate offline assets to cloud:", syncErr);
+        }
+      }
+
+      setAssets(cloudData);
+      setLocalData('budgetstar_assets', cloudData);
     } catch (error) {
       console.warn("Backend error fetching assets, falling back to local storage:", error);
       setAssets(getLocalData('budgetstar_assets'));
@@ -1367,9 +1463,26 @@ export default function App() {
     }
     try {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-      const response = await axios.get(`${baseUrl}/api/savings/`);
-      setSavings(response.data);
-      setLocalData('budgetstar_savings', response.data);
+      const authConfig = await getAuthConfig();
+      const response = await axios.get(`${baseUrl}/api/savings/`, authConfig);
+      const cloudData = Array.isArray(response.data) ? response.data : [];
+      const localData = getLocalData('budgetstar_savings');
+
+      if (cloudData.length === 0 && localData.length > 0 && isSignedIn) {
+        try {
+          await axios.post(`${baseUrl}/api/backup/restore`, { savings: localData }, authConfig);
+          const reFetch = await axios.get(`${baseUrl}/api/savings/`, authConfig);
+          const finalData = Array.isArray(reFetch.data) ? reFetch.data : localData;
+          setSavings(finalData);
+          setLocalData('budgetstar_savings', finalData);
+          return;
+        } catch (syncErr) {
+          console.warn("Failed to auto-migrate offline savings to cloud:", syncErr);
+        }
+      }
+
+      setSavings(cloudData);
+      setLocalData('budgetstar_savings', cloudData);
     } catch (error) {
       console.warn("Backend error fetching savings:", error);
       setSavings(getLocalData('budgetstar_savings'));
@@ -1388,7 +1501,8 @@ export default function App() {
     }
     try {
       const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-      const response = await axios.get(`${baseUrl}/api/savings-accounts/`);
+      const authConfig = await getAuthConfig();
+      const response = await axios.get(`${baseUrl}/api/savings-accounts/`, authConfig);
       setSavingsAccounts(response.data);
       setLocalData('budgetstar_savings_accounts', response.data);
     } catch (error) {
@@ -2863,6 +2977,36 @@ export default function App() {
   // Sidebar Filter Component
   const FilterContent = ({ isMobile = false }) => (
     <Stack gap="xs">
+      <Box px={2} pb={4}>
+        <SegmentedControl
+          fullWidth
+          size="xs"
+          radius="xs"
+          value={isBusinessMode ? 'business' : 'personal'}
+          onChange={(val) => handleModeChange(val)}
+          data={[
+            { label: 'Personal', value: 'personal' },
+            { label: 'Business Workshop', value: 'business' }
+          ]}
+          styles={{
+            root: {
+              backgroundColor: '#18181b',
+              border: '1px solid #27272a',
+              padding: 2
+            },
+            indicator: {
+              backgroundColor: isBusinessMode ? 'rgba(6, 182, 212, 0.22)' : 'rgba(20, 184, 166, 0.22)',
+              border: isBusinessMode ? '1px solid #06b6d4' : '1px solid #14b8a6'
+            },
+            label: {
+              color: '#f4f4f5',
+              fontWeight: 600,
+              fontSize: '11px',
+              padding: '4px 6px'
+            }
+          }}
+        />
+      </Box>
       {!isMobile && (
         <>
           <NavLink
@@ -3361,6 +3505,34 @@ export default function App() {
         </Group>
 
         <Group gap="xs">
+          <SegmentedControl
+            size="xs"
+            radius="sm"
+            visibleFrom="md"
+            value={isBusinessMode ? 'business' : 'personal'}
+            onChange={(val) => handleModeChange(val)}
+            data={[
+              { label: 'Personal', value: 'personal' },
+              { label: 'Business', value: 'business' }
+            ]}
+            styles={{
+              root: {
+                backgroundColor: '#18181b',
+                border: '1px solid #27272a',
+                padding: '2px'
+              },
+              indicator: {
+                backgroundColor: isBusinessMode ? 'rgba(6, 182, 212, 0.2)' : 'rgba(20, 184, 166, 0.2)',
+                border: isBusinessMode ? '1px solid #06b6d4' : '1px solid #14b8a6'
+              },
+              label: {
+                color: '#f4f4f5',
+                fontWeight: 600,
+                fontSize: '11px',
+                padding: '2px 8px'
+              }
+            }}
+          />
           <ActionIcon
             component="a"
             href="https://github.com/elricclark1/BudgetStar"
@@ -6977,26 +7149,40 @@ export default function App() {
                     />
                   </Group>
 
-                  {isBetaActive && (
-                    <>
-                      <Divider my="sm" color="var(--app-border-subtle)" />
-                      <Group justify="space-between" align="center" wrap="wrap">
-                        <div>
-                          <Text size="xs" fw={600}>Account Workspace Mode</Text>
-                          <Text size="xs" c="dimmed">
-                            Selected permanently upon account creation to guarantee strict data integrity between personal and business records.
-                          </Text>
-                        </div>
-                        <Badge
-                          size="sm"
-                          variant="light"
-                          color={isBusinessMode ? "cyan" : "teal"}
-                        >
-                          {isBusinessMode ? "BUSINESS & INVENTORY" : "PERSONAL FINANCE"}
-                        </Badge>
-                      </Group>
-                    </>
-                  )}
+                  <Divider my="sm" color="var(--app-border-subtle)" />
+                  <Group justify="space-between" align="center" wrap="wrap">
+                    <div>
+                      <Text size="xs" fw={600}>Account Workspace Mode</Text>
+                      <Text size="xs" c="dimmed">
+                        Switch between Personal Finance and Business Workshop ledgers. Transactions and inventory are strictly isolated.
+                      </Text>
+                    </div>
+                    <SegmentedControl
+                      size="xs"
+                      radius="sm"
+                      value={isBusinessMode ? 'business' : 'personal'}
+                      onChange={(val) => handleModeChange(val)}
+                      data={[
+                        { label: 'Personal Finance', value: 'personal' },
+                        { label: 'Business & Inventory', value: 'business' }
+                      ]}
+                      styles={{
+                        root: {
+                          backgroundColor: '#18181b',
+                          border: '1px solid #27272a'
+                        },
+                        indicator: {
+                          backgroundColor: isBusinessMode ? 'rgba(6, 182, 212, 0.2)' : 'rgba(20, 184, 166, 0.2)',
+                          border: isBusinessMode ? '1px solid #06b6d4' : '1px solid #14b8a6'
+                        },
+                        label: {
+                          color: '#f4f4f5',
+                          fontWeight: 600,
+                          fontSize: '11px'
+                        }
+                      }}
+                    />
+                  </Group>
                 </Paper>
               )}
 
