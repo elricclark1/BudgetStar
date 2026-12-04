@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetstar-cache-v1';
+const CACHE_NAME = 'budgetstar-cache-v2.5.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

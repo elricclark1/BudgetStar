@@ -1,31 +1,78 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mode="dark" data-accent="blueprint">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="apple-touch-icon" href="/favicon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="BudgetStar - Clean, open-source personal and business finance and inventory tracking dashboard" />
-    <meta name="version" content="2.3.0" />
+    <meta name="description" content="BudgetStar — Self-hosted personal and business finance and purchase tracker" />
+    <meta name="version" content="2.5.0" />
+    <meta name="theme-color" content="#141413" id="metaThemeColor" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
-    <title>BudgetStar v2.3.0 | Open-Source Personal &amp; Business Finance Tracker</title>
+    <title>BudgetStar v2.3.4 — Serpilas</title>
     <script>
-      (function() {
+      (function () {
+        var mode = 'dark';
+        var accent = 'blueprint';
+        var ACCENT_MAP = {
+          blueprint: { dark: '#7AA2C4', light: '#356896' },
+          sage: { dark: '#84A98C', light: '#3B6E47' },
+          teal: { dark: '#4FD1C5', light: '#0F766E' },
+          violet: { dark: '#A896C8', light: '#634D8E' },
+          gold: { dark: '#C9A86A', light: '#8B6929' },
+          amber: { dark: '#D99B52', light: '#9A5B13' },
+          coral: { dark: '#E07A68', light: '#B84330' },
+          rose: { dark: '#C985A2', light: '#8F3F65' },
+          mono: { dark: '#E5E2DC', light: '#1A1A18' }
+        };
+        var THEME_META = {
+          'dark': '#141413',
+          'deep-dark': '#070708',
+          'slate-dark': '#0E1116',
+          'light': '#F5F3EE'
+        };
         try {
-          var saved = localStorage.getItem('budgetstar_settings');
-          if (saved) {
-            var parsed = JSON.parse(saved);
-            if (parsed.theme) {
-              document.documentElement.setAttribute('data-theme', parsed.theme);
+          var savedRaw = localStorage.getItem('budgetstar_settings');
+          var bs = savedRaw ? JSON.parse(savedRaw) : null;
+          var match = document.cookie.match(/(?:^|;\s*)serpilas_theme=([^;]+)/);
+          if (match && match[1]) {
+            var parsed = JSON.parse(decodeURIComponent(match[1]));
+            if (parsed && parsed.mode === 'light') {
+              mode = 'light';
+            } else if (parsed && parsed.mode === 'dark') {
+              if (bs && (bs.theme === 'deep-dark' || bs.theme === 'slate-dark' || bs.theme === 'dark')) {
+                mode = bs.theme;
+              } else {
+                mode = 'dark';
+              }
             }
-            if (parsed.accentColorHex) {
-              document.documentElement.style.setProperty('--app-accent', parsed.accentColorHex);
+            if (bs && bs.accentColor && ACCENT_MAP[bs.accentColor]) {
+              accent = bs.accentColor;
+            } else if (parsed && ACCENT_MAP[parsed.accent]) {
+              accent = parsed.accent;
+            }
+          } else {
+            var sm = localStorage.getItem('serpilas_theme_mode');
+            var sa = localStorage.getItem('serpilas_theme_accent');
+            if (sm === 'light') mode = 'light';
+            else if (sm === 'deep-dark' || sm === 'slate-dark' || sm === 'dark') mode = sm;
+            if (ACCENT_MAP[sa]) accent = sa;
+            if (bs) {
+              if (!sm && (bs.theme === 'paper' || bs.theme === 'light')) mode = 'light';
+              else if (!sm && THEME_META[bs.theme]) mode = bs.theme;
+              if (bs.accentColor && ACCENT_MAP[bs.accentColor]) accent = bs.accentColor;
             }
           }
-        } catch(e) {}
+        } catch (e) {}
+        document.documentElement.setAttribute('data-mode', mode);
+        document.documentElement.setAttribute('data-accent', accent);
+        var polarity = mode === 'light' ? 'light' : 'dark';
+        document.documentElement.style.setProperty('--app-accent', ACCENT_MAP[accent][polarity]);
+        var meta = document.getElementById('metaThemeColor');
+        if (meta) meta.setAttribute('content', THEME_META[mode] || '#141413');
       })();
     </script>
   </head>

@@ -33,12 +33,15 @@ class Transaction(Base):
     unit_cost_at_sale = Column(Float, nullable=False, default=0.0)
     nextcloud_file_path = Column(String, nullable=True)
     nextcloud_file_url = Column(String, nullable=True)
+    pool_allocations = Column(Text, nullable=True) # JSON snapshot of {poolName: dollarAmount} at time of sale
+    split_group_id = Column(String, index=True, nullable=True) # Links child rows belonging to the same split receipt
 
 class Product(Base):
     __tablename__ = "products"
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(String, index=True, nullable=False, default="default")
+    item_type = Column(String, index=True, nullable=False, default="inventory") # 'inventory' or 'tool'
     sku = Column(String, index=True, nullable=True)
     name = Column(String, nullable=False)
     description = Column(Text, nullable=True)
@@ -47,6 +50,7 @@ class Product(Base):
     selling_price = Column(Float, nullable=False, default=0.0)
     stock_quantity = Column(Integer, nullable=False, default=0)
     reorder_threshold = Column(Integer, nullable=False, default=5)
+    is_stock_item = Column(Boolean, nullable=False, default=False) # False = one-off item, True = restockable stock item
     tested_status = Column(String, nullable=False, default="Untested") # 'Works', 'Untested', 'Needs Repair', 'For Parts'
     source_location = Column(String, nullable=True) # e.g. Helaman, Shady Cove, Ashland, Yard Sale
     listing_channel = Column(String, nullable=True) # e.g. Facebook Marketplace, eBay, Inventory
@@ -116,6 +120,10 @@ class Recurring(Base):
     period = Column(String, nullable=False, default="month") # 'month', 'year', 'week'
     notes = Column(String, nullable=True)
     day = Column(String, nullable=True)
+    method = Column(String, nullable=True, default="Cash")
+    auto_log = Column(Boolean, nullable=False, default=True)
+    auto_log_start = Column(String, nullable=True)
+    last_logged_date = Column(String, nullable=True)
     user = Column(String, nullable=False, default="User 1")
 
 class Asset(Base):

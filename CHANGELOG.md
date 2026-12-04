@@ -2,6 +2,194 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.5.0] - 2026-12-03
+
+Public release promoting the full **v2.4.5b–v2.4.9b** beta suite to all users, along with pre-release security, theme, and public-readiness polish.
+
+### Highlights
+- **Split Transactions (Personal & Business Mode)**: Split a single multi-item receipt across multiple categories (and Budget Pools / Allocations in Business Mode) with live balance tracking, 1-click **Fill remaining**, clickable **`Split X/Y`** log badges, and atomic split editing/deletion.
+- **Business Mode Tools & Equipment + One-Off vs. Stock Items**: Dedicated **Tools & Equipment** sub-tab (strictly separated from For-Sale products, KPIs, and sale pickers), **Stock Item (Restockable)** toggle so one-off items never trigger low-stock alerts, and automatic hiding of sold/sold-out items with a **Show sold** toggle.
+- **Income / Revenue Breakdown Pie Chart**: Added to **Averages & Trends** with a **Pie Chart | Rankings** toggle and **Group by** selector (`By Channel`, `By Payment Method`, `By Allocation`, `By Category` / `By Source`, `By Member`).
+- **Hideable Sidebar Tabs & 2-Column Mobile Drawer**: Hide/show eye toggle next to the up/down arrows in **Settings → Sidebar Tab Order & Visibility**, plus a 2-column mobile navigation drawer with inline Reorder mode.
+- **Cross-Theme Dropdown & UI Polish**: Unified input, popover, menu, and `CreatableDropdown` styling across **Dark**, **Deep Dark**, **Slate Dark**, and **Light** themes; compact Business Dashboard pool cards; context-aware **Log Business Transaction** fields; and Light Mode readability fixes.
+- **Promoted Personal Mode Controls**: Made the 3-way **Personal Income Tracking Mode** (`Expenses Only` / `Manual` / `Record Tithing`), unified **Income & Tithing** tab, and **Necessity Star Ratings** toggle + category defaults available to all public users.
+- **Security & Accounting Hardening**: Locked down the server-side inbox spreadsheet fallback to admin/beta accounts only (adding standard user `.xlsx` upload in Business Settings), removed hardcoded personal placeholders, fixed duplicate COGS counting across frontend & backend, and excluded internal transfers from spending charts.
+
+## [v2.4.9b] - 2026-12-02
+
+### Added
+- **Split Transactions (Personal & Business Mode)**: Added a **Split across categories** toggle in the Log Transaction drawer so a single multi-item store receipt can be split across multiple categories (and Budget Pools / Income Allocations in Business Mode) with live remaining-balance tracking, a 1-click **Fill remaining** helper, optional per-line item labels and star ratings, atomic `POST`/`PUT`/`DELETE /transactions/split` endpoints (`split_group_id`), clickable **`Split X/Y`** badges in the Purchase/Transactions Log, and full split-receipt editing/deletion without multiplying business mileage.
+- **Income / Revenue Breakdown Pie Chart in Averages & Trends**: Added an interactive **Revenue Breakdown** (Business Mode) / **Income Breakdown** (Personal Mode) donut pie chart + Rankings toggle to **Averages & Trends**, with a **Group by** selector (`By Channel`, `By Payment Method`, `By Allocation`, `By Category` in Business Mode; `By Source`, `By Payment Method`, `By Member` in Personal Mode) and automatic case-normalization for channel names.
+- **Hideable Sidebar Tabs (`hiddenTabs`)**: Added a show/hide eye toggle button next to the up/down arrows in **Settings → Sidebar Tab Order & Visibility** so users can hide any optional tab they don't use (synced across desktop sidebar, mobile drawer, and cloud settings, with `Dashboard` and `Settings` protected and **Reset order** restoring both order and visibility).
+
+### Changed
+- **Strictly Separated Product & Tool Forms**: Split **Tools & Equipment** into its own dedicated form state (`toolForm`), submit handler (`handleToolSubmit`), and UI panel completely independent of **For-Sale Products**, and removed irrelevant `Tested Status` / `Condition` fields, filters, columns, and KPI cards from Tools.
+- **Removed Redundant "Revenue & Cashflow" Tab in Business Mode**: Removed the duplicate **Revenue & Cashflow** sidebar tab in Business Mode (all metrics already live on the Business **Dashboard**), while preserving Personal Mode's **Income & Cashflow** / **Income & Tithing** tab.
+- **Context-Aware Business Transaction Form & Settings Cleanup**: Hid irrelevant fields per transaction type in **Log Business Transaction** (hiding Category, Payment Method, Channel, Miles, Invoice, Receipt, and Inventory Link on Internal Transfers; hiding Vendor on Sales and Pay Employee; hiding Channel/Miles on Pay Employee; scoping Inventory Link to Sales & Restocks), renamed Inventory `Source Location / Origin` to **Location**, and removed dead/legacy **Monthly Revenue Baseline Target** and **Business Departments** controls from Business Settings.
+
+### Fixed
+- **Fixed Tool Creation Saving as Product**: Resolved a tab key mismatch (`'tools'` vs `'tool'`) that previously caused clicking **Add Tool** to open the Product form and save tools under `item_type = 'inventory'`.
+- **Excluded Internal Transfers from Spending & Cashflow Charts**: Updated `isNonExpenseIncome` so internal pool-to-pool transfers (`transaction_type === 'transfer'`) are no longer counted as expenses in **Revenue & Cashflow**, **Spending by Category**, or **Averages & Trends**.
+- **Prevented Double-Counting Inventory COGS Across Frontend & Backend**: Removed duplicate `unit_cost_at_sale` COGS deduction on linked sales in Business Mode `businessStats` (`App.jsx`) and unified `/transactions/summary` (`backend/main.py`) into mutually exclusive cash buckets so inventory purchases logged as `Inventory / COGS` expenses or `restock` transactions are counted once—never double-subtracted from Net Cash Balance or Net Profit when the item later sells. Added a backend regression test covering the full buy-and-sell cycle.
+
+## [v2.4.8b] - 2026-12-02
+
+### Added
+- **Business Mode Tools & Equipment Tracking**: Added a **Tools & Equipment** sub-tab inside **Inventory & Tools** backed by the shared `products` table (`item_type = 'tool'`), allowing non-sellable workshop tools, diagnostic gear, and equipment to be tracked alongside inventory with dedicated KPIs (Tracked Tools, Total Units Owned, Tool Investment), storage locations, purchase cost, and quick `-1` / `+1` quantity controls.
+- **One-Off vs. Stock Item Toggle (`is_stock_item`)**: Added a **Stock Item (Restockable)** switch in the Add/Edit Product form, Quick-Create panel, and as a 1-click row toggle in the Inventory table. One-off items (`is_stock_item = false`, default) never trigger Low Stock alerts and show clean `AVAILABLE` / `SOLD` badges, while restockable stock items track reorder thresholds and `IN STOCK` / `LOW STOCK` / `SOLD OUT` states.
+- **Auto-Hide Sold & Sold-Out Items**: The For-Sale Inventory catalog now automatically hides items with `0` quantity by default without deleting them, with a **Show sold** toggle (showing the hidden count) in the toolbar to reveal past sold or sold-out items anytime. Sold items are also filtered out of the Sale transaction product picker.
+- **For-Sale Isolation & Sales Guard**: Excluded `tool` items from For-Sale inventory cost/retail valuation, low-stock alert counts, `GET /products/?low_stock=true`, and the Business Transaction **Link to Inventory Product** picker (with a backend `400` safeguard preventing tools from being linked to sales), while exposing separate tool metrics in `/transactions/summary` and MCP tools.
+
+### Changed
+- **Collapsible Add Product / Add Tool Form**: Replaced the permanently expanded form above the Inventory table with a toggleable **Add Product** / **Add Tool** drawer (auto-opening when editing an existing item) so the catalog table stays front and center.
+- **Space-Efficient Business Dashboard Budget Pool Cards**: Removed verbose per-pool description text (e.g. *"Online ads, marketplace listings, promotion"*) and redundant sub-captions/duplicate `+` button prefixes from the Dashboard's **Available Cash by Budget Pool** cards while keeping full pool descriptions on the **Department Budget Pools** tab.
+- **Cross-Theme Dropdown & Input Cleanup**: Unified input, popover, menu, `MultiSelect` pill, and `SegmentedControl` styling across **Dark**, **Deep Dark**, **Slate Dark**, and **Light** themes; replaced `CreatableDropdown`'s floating `+` button with an inline Mantine `Combobox` `+ Add "..."` flow; upgraded **Link to Inventory Product** options with structured two-line badges and concise selected labels; and cleaned up hardcoded dark inline border/background hex colors.
+
+## [v2.4.7b] - 2026-11-25
+
+### Changed
+- **Space-Efficient 2-Column Mobile Drawer**: Redesigned the mobile hamburger drawer so navigation tabs render in a 2-column grid instead of a single narrow list, cutting vertical height in half and making full use of the drawer width.
+- **Inline Mobile Tab Reordering**: Added a `Reorder` toggle directly in the mobile drawer navigation header so users can reorder tabs on the spot (synced with `tabOrder` and **Settings → Sidebar Tab Order**).
+- **2-Column Mobile Drawer Filters**: Arranged **Payment Methods** checkboxes and **Custom Range** From/To date pickers into 2 columns on mobile viewports for tighter vertical ergonomics.
+
+## [v2.4.6b] - 2026-11-25
+
+### Fixed
+- **Mobile Header & Hamburger Menu Visibility**: Fixed `<AppShell.Header>` flex groups wrapping vertically on mobile viewports, which previously pushed the `<Burger>` navigation toggle above the top of the viewport (`y < 0`) and made it unreachable. Enforced single-row `nowrap` header layout with compact mobile controls (`Log`, `Sync`, compact brand sizing, and inline mobile business indicator) so the hamburger menu is always visible and centered on all phone widths.
+- **Mobile Aspect Ratios & Chart Overflow**: Replaced hardcoded desktop chart heights and fixed pixel pie radii (`outerRadius={115}`) with responsive mobile heights and percentage radii across Dashboard Spending Pie/Rankings, Monthly Trend, Business Pools Donut, Trends, and Cashflow/Tithing charts, preventing clipped pie labels and card bottom overflow on narrow viewports.
+- **Mobile Layout Polish**: Added vertical mobile orientation for 3-option income mode `SegmentedControl`s, refined 2-column mobile KPI card padding/typography so large dollar amounts fit cleanly without clipping, and added horizontal overflow containment (`overflow-x: clip`, `min-width: 0`) to prevent mobile viewport zoom-out.
+
+## [v2.4.5b] - 2026-11-16
+
+### Added
+- **Pool Allocation Warning Banner**: Added a non-blocking warning banner in **Pool Management** whenever pool percentages do not total `100%` (over-allocated or under-allocated), informing the user that recorded income will be normalized proportionally.
+
+### Fixed
+- **Live Pool Summary Fallback Normalization**: Updated `autoAllocatedRevenue` and `poolableNetCash` in the live pool summary to divide by `totalPoolPct` instead of `100` so non-snapshot calculations match recorded snapshot normalization.
+
+## [v2.4.4] - 2026-11-16
+
+Public release of the v2.4.x series (including v2.4.0b–v2.4.4b).
+
+## [v2.4.4b] - 2026-11-16
+
+### Fixed
+- **BudgetStar Business Pool Auto-Allocation Rounding**: Fixed uneven pool percentage splits (e.g. `33% / 33% / 34%`) losing cents due to independent `.toFixed(2)` rounding. Auto-allocation now calculates in integer cents and distributes 100% of recorded income, assigning any remainder cents one at a time to eligible pools sorted by lowest percentage first.
+
+## [v2.4.3b] - 2026-11-15
+
+### Added
+- Added **Deep Dark** (`#070708` matte obsidian) and **Slate Dark** (`#0E1116` cool slate) surface themes plus 4 new accent colors (**Deep Teal**, **Burnt Ochre**, **Muted Coral**, and **Dusty Rose**) in **Settings → Display & Navigation → Theme & Appearance**.
+
+### Changed
+- Merged **Income & Cashflow** and **Income & Tithing** into a single unified sidebar tab in Beta mode (`Income & Tithing` when Record Tithing mode is active, `Income & Cashflow` otherwise), combining the 3-way income mode selector, 5-card KPI summary, Monthly Income vs. Spending chart, interactive planner, inference guide, and reimbursed log in one view.
+- Changed **Eat out** in **Default Star Ratings by Category** to default to `3★` (alongside `Fun` at `3★`, `Tithing` and `Rent` at `5★`, and all other categories at `4★`).
+- Locked Tithing income inference to a fixed **10%** rate and removed the **Tithing Percentage (%)** selector from Settings and the unified **Income & Tithing** tab.
+- Removed the cross-domain surface/accent sync note from **Theme & Appearance** so Settings reflects that cross-site sync only carries Light/Dark polarity.
+
+### Fixed
+- Treated `Tithing` transactions strictly as income-driving entries (never expenses) when Tithing mode is active across Dashboard KPIs (`TOTAL SPEND`, `SPENT THIS MONTH`, `AVG. / MONTH`, `MONTHLY PACE`), Spending by Category Pie/Ranking charts, Monthly Trend charts, the unified Income/Tithing comparison bars, `Budget Goals` (unless targeting Tithing), `Purchase Log` income formatting (`+$...`), and `/api/transactions/summary`.
+
+## [v2.4.2b] - 2026-11-15
+
+### Changed
+- Renamed **TOTAL LIVING EXPENSES** on the **Income & Cashflow** tab to **TOTAL EXPENSES** so users do not confuse overall expenses with the `Living/Utilities` category.
+
+## [v2.4.1b] - 2026-11-15
+
+### Added
+- Added a **Default Star Ratings by Category** subsection directly under **Settings → Features & Income → Necessity Star Ratings (`1★–5★`)** so Personal Mode users can customize the default `1★–5★` rating per category (or reset to defaults).
+
+### Changed
+- Changed Personal Mode default category necessity ratings to `4★` across all categories by default, with `Tithing` at `5★`, `Rent` at `5★`, and `Fun` at `3★`, applied automatically across the transaction form, **LOG TITHING**, recurring auto-logs, and CSV imports.
+
+## [v2.4.0b] - 2026-11-15
+
+### Changed
+- Automatically defaulted Necessity Rating to `5★` whenever a user selects the **Tithing** category in Personal Mode, clicks **LOG TITHING** from **Income & Cashflow**, or logs/imports a **Tithing** recurring or CSV entry without an explicit rating.
+
+### Fixed
+- Fixed Personal Mode's initial transaction form state defaulting `method` to `"Company Cash"` instead of the active Personal payment method (`"Cash"`), which could create a Personal transaction under `"Company Cash"` and show it in the sidebar filter without appearing in Personal Settings.
+
+## [v2.3.9b] - 2026-11-15
+
+### Added
+- Added a **Frequency** selector (`Monthly`, `Weekly`, `Yearly`, defaulting to `Monthly`) to the **Subscriptions / Recurring Overhead** form, with frequency-aware schedule parsing for weekly auto-logging, monthly billing dates, and yearly renewal dates (plus normalized `/mo`, `/wk`, and `/yr` display badges and monthly equivalent totals).
+
+## [v2.3.8b] - 2026-11-15
+
+### Added
+- Added a **Necessity Star Ratings (1★–5★)** toggle in **Settings → Features & Income → Feature Modules & Simplicity** so Personal Mode users can completely disable star ratings across the transaction form, Purchase Log, and Averages & Trends.
+- Added **Payment Method** selection, billing day/weekday autocomplete (`1st`, `15th`, `Friday`, `Last Day`, etc.), automatic transaction creation on due billing days, and a one-click **LOG NOW** button on the **Subscriptions / Recurring Overhead** tab.
+
+### Changed
+- Expanded default payment methods for fresh Personal Mode setups from `["Cash"]` to `["Cash", "Debit Card", "Credit Card", "Bank Transfer"]`.
+- Updated `Reimbursed Expense?` label to `Reimbursed Transaction?` and hid Necessity Rating and Reimbursed fields when logging `Income` in Personal Mode.
+
+### Fixed
+- Fixed Light Mode table header contrast across Inventory, Department Breakdown, Category Necessity, and Transaction Log tables by using `var(--app-text)` instead of hardcoded `#FFFFFF`.
+- Fixed dark-on-dark Recharts hover tooltip text in Dashboard Pie, Ranking, and Monthly Trend charts by applying theme-aware `contentStyle`, `itemStyle`, and `labelStyle` text colors.
+- Upgraded `IMPORT CSV` with a quote-safe CSV parser and header-aware column mapping so files exported from `EXPORT CSV`, 10-column LLM CSVs, and descriptions containing commas all import accurately with proper `Income` transaction typing.
+- Fixed a local-timezone off-by-one-day bug (`new Date("YYYY-MM-DD")` UTC parsing and `DateInput` string parsing) that could save transactions one day earlier than selected.
+- Automatically enabled newly added payment methods in the sidebar **Payment Methods** filter so new cards/methods appear immediately without manual filter toggling.
+
+## [v2.3.7b] - 2026-11-15
+
+### Added
+- Added a **Bank Screenshot to BudgetStar CSV (LLM Prompt)** helper under **Serpilas AI & Model Context Protocol (MCP)** with 3-step instructions, copyable prompt tailored to the user's active categories and payment methods, and a quick **IMPORT CSV NOW** button.
+
+### Changed
+- Changed Personal Mode entry button and form labels from "Log expense" / "SAVE EXPENSE" to "Log transaction" / "SAVE TRANSACTION" since entries can be either income or expenses.
+- Reorganized the **Settings** accordion into 5 clearer sections: **Display & Navigation**, **Features & Income**, **Categories, Accounts & People**, **Data, Import & Backups**, and **AI, Prompts & Beta**.
+
+### Fixed
+- Fixed **LOG INCOME** and **LOG TITHING** quick-action buttons on **Income & Cashflow** to toggle the entry form drawer cleanly via `toggleForm()`.
+
+## [v2.3.6b] - 2026-11-15
+
+### Added
+- Added the 3-way **Personal Income Tracking Mode** selector (`Expenses Only (No Income)`, `Add Income Manually`, `Record Tithing`) directly inside the **Income & Cashflow** tab with quick **LOG INCOME** and **LOG TITHING** actions.
+
+### Changed
+- Removed the separate **Income & Baseline Settings** accordion section from Personal accounts so it only appears in Business Mode, keeping Personal income options in **Income & Cashflow** and **Feature Modules & Simplicity**.
+
+## [v2.3.5b] - 2026-11-15
+
+### Added
+- Added a 3-way **Personal Income Tracking Mode** selector (`Expenses Only (None)`, `Add Income Manually`, `Record Tithing`) under **Settings → Income & Baseline Settings** so Personal Mode users can track expenses without income, log income manually, or infer income from tithing.
+
+### Changed
+- Automatically hid the **Income & Cashflow** and **Income & Tithing** navigation tabs when **Expenses Only (None)** is selected.
+
+## [v2.3.4] - 2026-11-15
+
+### Added
+- Released **Tithing & Income Inference** to the public: toggleable switch in **Feature Modules & Simplicity** and **Income & Baseline Settings** (with configurable percentage, defaulting to `10%`), dedicated **Income & Tithing** navigation tab, 5-card KPI summary, Monthly Income vs. Spending bar chart, interactive Tithing & Income Planner, and automatic `'Tithing'` category provisioning.
+
+### Changed
+- Excluded `Tithing` and `Giving` transactions from the 3-month variable spending pacing baseline when Tithing & Income Inference is enabled.
+
+### Fixed
+- Filtered out offline sample/demo records (`is_sample: true` / `Sample demonstration record`) during automatic offline-to-cloud sign-up migration so previewing sample data never populates a brand-new cloud account.
+
+## [v2.3.3] - 2026-11-15
+
+### Changed
+- Promoted the `v2.3.1b`–`v2.3.3b` beta suite (Business Workshop mode, True Envelope Department Budget Pools, Business Reserves & Savings, Income Allocation, inline New Product quick-creator, searchable creatable business dropdowns, toggleable SKUs, and employee reimbursement reconciliation) to the public `v2.3.3` stable release.
+
+## [v2.3.3b] - 2026-11-13
+
+### Added
+- Added an Income Allocation selector on Business Mode sale transactions to choose between **Auto-Split Across Pools** (default percentage split) or **Custom: Direct to \<Pool\>** (routing 100% of that income directly into a single budget pool).
+- Added an inline **New Product** quick-creator inside the transaction modal so you can create and immediately link a new inventory product while logging an expense or restock.
+- Added searchable, creatable dropdowns (`+` button) for **Source Location / Origin**, **Location / Channel**, **To (Vendor / Payee)**, and **From (Account / Source)**, persisting new entries in settings for future reuse.
+
+### Changed
+- Overhauled **Department Budget Pools** to default to a **True Envelope** model (with a **True Envelope** vs. **Cash Snapshot** toggle): income adds to each pool by percentage or 100% direct routing, and expenses/disbursements deduct only from their own pool for both operating budgets and savings reserves.
+- Updated the **Budget Pool Distribution** donut chart to plot **Live Balances ($)** by default with a toggle to **Target % Split**, and replaced the 4-way base mode switcher with live pool balances plus an optional collapsible **What-If Calculator**.
+- Updated the transaction ledger and edit modal to display and preserve `Direct: <Pool>` vs. `Auto-Split (Pools)` allocation on business income records.
+- Hid the **Customer / Client** field on non-sale business transactions (expenses, restocks, employee payouts, and transfers) so it only appears when logging sales.
+
 ## [v2.3.2b] - 2026-11-11
 
 ### Added

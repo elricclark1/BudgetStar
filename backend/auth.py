@@ -5,7 +5,7 @@ import sqlite3
 import datetime
 import jwt
 from jwt import PyJWKClient
-from fastapi import HTTPException, Security, status
+from fastapi import HTTPException, Security, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional, List, Dict, Any
 
@@ -191,7 +191,10 @@ def revoke_api_key(clerk_id: str, key_id: int, db_path: str = AUTH_USERS_DB) -> 
     return deleted
 
 
-def get_current_user_id(credentials: Optional[HTTPAuthorizationCredentials] = Security(security)) -> Optional[str]:
+def get_current_user_id(
+    request: Request = None,
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+) -> Optional[str]:
     """
     Validates Clerk JWT authentication OR Serpilas MCP API keys (sp_live_...) for BudgetStar endpoints.
     
@@ -215,6 +218,15 @@ def get_current_user_id(credentials: Optional[HTTPAuthorizationCredentials] = Se
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or revoked Serpilas API key."
+            )
+        if (
+            key_record.get("scope") == "read_only"
+            and request is not None
+            and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API key has read_only scope and cannot modify data."
             )
         return key_record["clerk_id"]
 

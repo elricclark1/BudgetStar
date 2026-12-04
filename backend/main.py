@@ -3,6 +3,7 @@ import datetime
 import random
 import json
 import io
+import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 from fastapi import FastAPI, Depends, HTTPException, Query, Body, status, File, UploadFile
@@ -26,7 +27,7 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.3.2b",
+    version="2.5.0",
     description="Clean, open-source personal & business finance, inventory, budgeting, and asset tracking API."
 )
 
@@ -40,6 +41,7 @@ def run_schema_migrations():
                 CREATE TABLE IF NOT EXISTS products (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_id VARCHAR NOT NULL DEFAULT 'default',
+                    item_type VARCHAR NOT NULL DEFAULT 'inventory',
                     sku VARCHAR,
                     name VARCHAR NOT NULL,
                     description TEXT,
@@ -48,6 +50,7 @@ def run_schema_migrations():
                     selling_price FLOAT NOT NULL DEFAULT 0.0,
                     stock_quantity INTEGER NOT NULL DEFAULT 0,
                     reorder_threshold INTEGER NOT NULL DEFAULT 5,
+                    is_stock_item BOOLEAN NOT NULL DEFAULT 0,
                     tested_status VARCHAR NOT NULL DEFAULT 'Untested',
                     source_location VARCHAR,
                     listing_channel VARCHAR,
@@ -63,6 +66,12 @@ def run_schema_migrations():
 
             prod_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(products)")).fetchall()]
             if prod_cols:
+                if "item_type" not in prod_cols:
+                    conn.execute(text("ALTER TABLE products ADD COLUMN item_type VARCHAR NOT NULL DEFAULT 'inventory'"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_item_type ON products (item_type)"))
+                conn.execute(text("UPDATE products SET item_type = 'inventory' WHERE item_type IS NULL OR item_type = ''"))
+                if "is_stock_item" not in prod_cols:
+                    conn.execute(text("ALTER TABLE products ADD COLUMN is_stock_item BOOLEAN NOT NULL DEFAULT 0"))
                 if "tested_status" not in prod_cols:
                     conn.execute(text("ALTER TABLE products ADD COLUMN tested_status VARCHAR NOT NULL DEFAULT 'Untested'"))
                 if "source_location" not in prod_cols:
@@ -103,6 +112,14 @@ def run_schema_migrations():
                     conn.execute(text("ALTER TABLE recurrings ADD COLUMN notes VARCHAR"))
                 if "day" not in rec_cols:
                     conn.execute(text("ALTER TABLE recurrings ADD COLUMN day VARCHAR"))
+                if "method" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN method VARCHAR DEFAULT 'Cash'"))
+                if "auto_log" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN auto_log BOOLEAN DEFAULT 1"))
+                if "auto_log_start" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN auto_log_start VARCHAR"))
+                if "last_logged_date" not in rec_cols:
+                    conn.execute(text("ALTER TABLE recurrings ADD COLUMN last_logged_date VARCHAR"))
                 if "ledger_scope" not in rec_cols:
                     conn.execute(text("ALTER TABLE recurrings ADD COLUMN ledger_scope VARCHAR NOT NULL DEFAULT 'personal'"))
                     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_recurrings_ledger_scope ON recurrings (ledger_scope)"))
@@ -144,6 +161,11 @@ def run_schema_migrations():
                     conn.execute(text("ALTER TABLE transactions ADD COLUMN nextcloud_file_path VARCHAR"))
                 if "nextcloud_file_url" not in tx_cols:
                     conn.execute(text("ALTER TABLE transactions ADD COLUMN nextcloud_file_url VARCHAR"))
+                if "pool_allocations" not in tx_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN pool_allocations TEXT"))
+                if "split_group_id" not in tx_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN split_group_id VARCHAR"))
+                    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_transactions_split_group_id ON transactions (split_group_id)"))
 
                 # Ensure legacy transactions have non-null ledger_scope and transaction_type
                 conn.execute(text("UPDATE transactions SET ledger_scope = 'personal' WHERE ledger_scope IS NULL OR ledger_scope = ''"))
@@ -252,7 +274,7 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.3.2b"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.5.0"}
 
 # --- User Settings & UI Preferences ---
 
@@ -269,7 +291,7 @@ def get_user_settings(
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.3.2b" if beta_eligible else "2.3.0",
+            "activeVersion": "2.5.0",
         }
     try:
         data = json.loads(setting.settings_json)
@@ -285,17 +307,17 @@ def get_user_settings(
         data["isBetaEligible"] = is_eligible
         if not is_eligible:
             data["betaEnabled"] = False
-            data["activeVersion"] = "2.3.0"
+            data["activeVersion"] = "2.5.0"
         else:
             if "betaEnabled" not in data:
                 data["betaEnabled"] = True
-            data["activeVersion"] = "2.3.2b" if data["betaEnabled"] else "2.3.0"
+            data["activeVersion"] = "2.5.0"
         return data
     except Exception:
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.3.2b" if beta_eligible else "2.3.0",
+            "activeVersion": "2.5.0",
         }
 
 @app.put("/settings/")
@@ -375,13 +397,19 @@ def delete_mcp_api_key(key_id: int, user_id: Optional[str] = Depends(get_current
         raise HTTPException(status_code=404, detail="API key not found")
     return {"ok": True}
 
+import mcp_server
+app.include_router(mcp_server.router)
+
 # --- Products & Inventory Management ---
 
 @app.get("/products/", response_model=List[schemas.Product])
 def read_products(
     search: Optional[str] = None,
     category: Optional[str] = None,
+    item_type: Optional[str] = None,
+    is_stock_item: Optional[bool] = None,
     low_stock: Optional[bool] = None,
+    include_sold: bool = True,
     include_inactive: bool = False,
     user_id: Optional[str] = Depends(get_current_user_id),
     db: Session = Depends(get_db),
@@ -390,6 +418,14 @@ def read_products(
     query = db.query(models.Product).filter(models.Product.user_id == uid)
     if not include_inactive:
         query = query.filter(models.Product.is_active == True)
+    if item_type:
+        norm_type = item_type.lower().strip()
+        if norm_type in ("inventory", "tool"):
+            query = query.filter(models.Product.item_type == norm_type)
+    if is_stock_item is not None:
+        query = query.filter(models.Product.is_stock_item == is_stock_item)
+    if not include_sold:
+        query = query.filter(models.Product.stock_quantity > 0)
     if category:
         query = query.filter(models.Product.category == category)
     if search:
@@ -401,7 +437,12 @@ def read_products(
         )
     products = query.order_by(models.Product.name.asc()).all()
     if low_stock is True:
-        products = [p for p in products if p.stock_quantity <= p.reorder_threshold]
+        products = [
+            p for p in products
+            if (p.item_type or "inventory") != "tool"
+            and bool(p.is_stock_item)
+            and p.stock_quantity <= p.reorder_threshold
+        ]
     return products
 
 @app.post("/products/", response_model=schemas.Product)
@@ -415,6 +456,13 @@ def create_product(
     try:
         data = product.dict()
         data["user_id"] = uid
+        norm_type = (data.get("item_type") or "inventory").lower().strip()
+        data["item_type"] = "tool" if norm_type == "tool" else "inventory"
+        if data["item_type"] == "tool":
+            data["selling_price"] = 0.0
+            data["listing_channel"] = None
+            data["reorder_threshold"] = 0
+            data["is_stock_item"] = False
         db_product = models.Product(**data)
         db.add(db_product)
         db.flush()
@@ -455,6 +503,15 @@ def update_product(
         raise HTTPException(status_code=404, detail="Product not found")
     try:
         update_data = product.dict(exclude_unset=True)
+        if "item_type" in update_data and update_data["item_type"] is not None:
+            norm_type = str(update_data["item_type"]).lower().strip()
+            update_data["item_type"] = "tool" if norm_type == "tool" else "inventory"
+        effective_type = update_data.get("item_type", db_product.item_type or "inventory")
+        if effective_type == "tool":
+            update_data["selling_price"] = 0.0
+            update_data["listing_channel"] = None
+            update_data["reorder_threshold"] = 0
+            update_data["is_stock_item"] = False
         old_stock = db_product.stock_quantity
         if "stock_quantity" in update_data and update_data["stock_quantity"] is not None:
             if update_data["stock_quantity"] < 0:
@@ -610,6 +667,161 @@ def create_transaction(
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to create transaction: {str(e)}")
+
+@app.post("/transactions/split", response_model=List[schemas.Transaction])
+def create_split_transactions(
+    req: schemas.SplitTransactionRequest,
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = user_id or "default"
+    if not req.items or len(req.items) < 2:
+        raise HTTPException(status_code=400, detail="A split transaction must contain at least 2 split lines.")
+    verify_storage_quota(db, uid, incoming_bytes=len(req.items) * 256)
+    group_id = (req.items[0].split_group_id or "").strip() or f"split_{uuid.uuid4().hex[:12]}"
+    created: List[models.Transaction] = []
+    try:
+        for item in req.items:
+            data = item.dict()
+            data["user_id"] = uid
+            data["ledger_scope"] = (data.get("ledger_scope") or "personal").lower().strip()
+            data["transaction_type"] = (data.get("transaction_type") or "expense").lower().strip()
+            data["split_group_id"] = group_id
+
+            unit_cost = apply_transaction_inventory(
+                db=db,
+                user_id=uid,
+                transaction_type=data["transaction_type"],
+                inventory_item_id=data.get("inventory_item_id"),
+                inventory_quantity=int(data.get("inventory_quantity") or 0),
+                transaction_id=None,
+            )
+            if unit_cost > 0 and not data.get("unit_cost_at_sale"):
+                data["unit_cost_at_sale"] = unit_cost
+
+            db_tx = models.Transaction(**data)
+            db.add(db_tx)
+            db.flush()
+
+            if db_tx.inventory_item_id and int(db_tx.inventory_quantity or 0) > 0:
+                latest_mov = (
+                    db.query(models.InventoryMovement)
+                    .filter(
+                        models.InventoryMovement.user_id == uid,
+                        models.InventoryMovement.product_id == db_tx.inventory_item_id,
+                        models.InventoryMovement.transaction_id == None,
+                    )
+                    .order_by(models.InventoryMovement.id.desc())
+                    .first()
+                )
+                if latest_mov:
+                    latest_mov.transaction_id = db_tx.id
+            created.append(db_tx)
+
+        db.commit()
+        for row in created:
+            db.refresh(row)
+        return created
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create split transactions: {str(e)}")
+
+@app.put("/transactions/split/{split_group_id}", response_model=List[schemas.Transaction])
+def update_split_transactions(
+    split_group_id: str,
+    req: schemas.SplitTransactionRequest,
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = user_id or "default"
+    if not req.items or len(req.items) < 1:
+        raise HTTPException(status_code=400, detail="Provide at least 1 transaction line.")
+    existing = (
+        db.query(models.Transaction)
+        .filter(
+            models.Transaction.user_id == uid,
+            models.Transaction.split_group_id == split_group_id,
+        )
+        .all()
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="Split transaction group not found")
+
+    verify_storage_quota(db, uid, incoming_bytes=len(req.items) * 256)
+    keep_group_id = split_group_id if len(req.items) >= 2 else None
+    created: List[models.Transaction] = []
+    try:
+        for old_tx in existing:
+            reverse_transaction_inventory(db, uid, old_tx)
+            db.delete(old_tx)
+        db.flush()
+
+        for item in req.items:
+            data = item.dict()
+            data["user_id"] = uid
+            data["ledger_scope"] = (data.get("ledger_scope") or "personal").lower().strip()
+            data["transaction_type"] = (data.get("transaction_type") or "expense").lower().strip()
+            data["split_group_id"] = keep_group_id
+
+            unit_cost = apply_transaction_inventory(
+                db=db,
+                user_id=uid,
+                transaction_type=data["transaction_type"],
+                inventory_item_id=data.get("inventory_item_id"),
+                inventory_quantity=int(data.get("inventory_quantity") or 0),
+                transaction_id=None,
+            )
+            if unit_cost > 0 and not data.get("unit_cost_at_sale"):
+                data["unit_cost_at_sale"] = unit_cost
+
+            db_tx = models.Transaction(**data)
+            db.add(db_tx)
+            db.flush()
+            created.append(db_tx)
+
+        db.commit()
+        for row in created:
+            db.refresh(row)
+        return created
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update split transactions: {str(e)}")
+
+@app.delete("/transactions/split/{split_group_id}")
+def delete_split_transactions(
+    split_group_id: str,
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = user_id or "default"
+    existing = (
+        db.query(models.Transaction)
+        .filter(
+            models.Transaction.user_id == uid,
+            models.Transaction.split_group_id == split_group_id,
+        )
+        .all()
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="Split transaction group not found")
+    try:
+        for old_tx in existing:
+            reverse_transaction_inventory(db, uid, old_tx)
+            db.delete(old_tx)
+        db.commit()
+        return {"ok": True, "deleted": len(existing)}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete split transactions: {str(e)}")
 
 @app.post("/transactions/bulk_import")
 def bulk_import_transactions(req: schemas.BulkImportRequest, user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
@@ -782,8 +994,8 @@ async def import_business_spreadsheet(
     file_bytes = None
     if file and file.filename:
         file_bytes = await file.read()
-    else:
-        # Check standard inbox paths
+    elif auth.is_user_beta_eligible(uid):
+        # Admin/beta-only fallback for local inbox spreadsheet
         candidates = [
             "/app/inbox/Logs_1794426150860.xlsx",
             "/home/susan/inbox/susan/Logs_1794426150860.xlsx",
@@ -797,7 +1009,7 @@ async def import_business_spreadsheet(
     if not file_bytes:
         raise HTTPException(
             status_code=400,
-            detail="No spreadsheet file provided and no default logs spreadsheet found in Susan inbox."
+            detail="Please upload an Excel (.xlsx) spreadsheet file to import."
         )
 
     try:
@@ -865,6 +1077,7 @@ def restore_backup(backup: schemas.BackupRestoreRequest, user_id: Optional[str] 
             for p in backup.products:
                 d = p.dict()
                 d["user_id"] = uid
+                d["item_type"] = "tool" if (d.get("item_type") or "").lower().strip() == "tool" else "inventory"
                 db.add(models.Product(**d))
         if backup.transactions is not None:
             db.query(models.Transaction).filter(models.Transaction.user_id == uid).delete()
@@ -974,56 +1187,65 @@ def get_summary(
 
     transactions = query.all()
     if scope == "business":
-        revenue = sum(
-            t.amount
-            for t in transactions
-            if (t.transaction_type or "").lower() == "sale" or (t.category or "").lower() == "income"
-        )
-        cogs_sales = sum(
-            (t.unit_cost_at_sale or 0.0) * (t.inventory_quantity or 0)
-            for t in transactions
-            if (t.transaction_type or "").lower() == "sale"
-        )
-        restock_spend = sum(
-            t.amount
-            for t in transactions
-            if (t.transaction_type or "").lower() == "restock"
-        )
-        operating_expenses = sum(
-            t.amount
-            for t in transactions
-            if (t.transaction_type or "expense").lower() == "expense"
-            and (t.category or "").lower() != "income"
-        )
-        payroll_spend = sum(
-            t.amount
-            for t in transactions
-            if (t.transaction_type or "").lower() in ["pay_employee", "owner_draw"]
-            or "pay employee" in (t.category or "").lower()
-            or "owner draw" in (t.category or "").lower()
-        )
-        total_cogs = cogs_sales if cogs_sales > 0 else restock_spend
+        revenue = 0.0
+        cogs_sales = 0.0
+        restock_spend = 0.0
+        operating_expenses = 0.0
+        payroll_spend = 0.0
+        total_miles = 0.0
+        pending_reimbursements = 0.0
+
+        for t in transactions:
+            amt = float(t.amount or 0.0)
+            tx_type = (t.transaction_type or "expense").lower().strip()
+            cat_lower = (t.category or "").lower().strip()
+            total_miles += float(getattr(t, "miles", 0.0) or 0.0)
+
+            if "reimbur" in (t.method or "").lower() and not t.is_reimbursed and tx_type in ("expense", "restock"):
+                pending_reimbursements += amt
+
+            if tx_type == "sale" or cat_lower in ("income", "sales / revenue"):
+                revenue += amt
+                if (t.inventory_quantity or 0) > 0 and (t.unit_cost_at_sale or 0.0) > 0:
+                    cogs_sales += float(t.unit_cost_at_sale) * int(t.inventory_quantity)
+            elif tx_type == "transfer":
+                continue
+            elif tx_type == "restock" or "inventory" in cat_lower or "cogs" in cat_lower:
+                restock_spend += amt
+            elif (
+                tx_type in ("pay_employee", "owner_draw")
+                or "pay employee" in cat_lower
+                or "owner draw" in cat_lower
+            ):
+                payroll_spend += amt
+            else:
+                operating_expenses += amt
+
+        # Cash-basis invariant: inventory purchases (restock or Inventory/COGS expenses) are
+        # counted once in restock_spend; never deduct both restock_spend and unit_cost_at_sale.
+        total_cogs = restock_spend if restock_spend > 0 else cogs_sales
         net_profit = revenue - total_cogs - operating_expenses
         margin_pct = round((net_profit / revenue) * 100, 2) if revenue > 0 else 0.0
         total_expenses = round(operating_expenses + restock_spend + payroll_spend, 2)
         net_cash_balance = round(revenue - total_expenses, 2)
-        total_miles = sum(float(getattr(t, 'miles', 0.0) or 0.0) for t in transactions)
-        pending_reimbursements = sum(
-            t.amount
-            for t in transactions
-            if "reimbur" in (t.method or "").lower()
-            and not t.is_reimbursed
-            and (t.transaction_type or "expense").lower() in ["expense", "restock"]
-        )
 
         products = (
             db.query(models.Product)
             .filter(models.Product.user_id == uid, models.Product.is_active == True)
             .all()
         )
-        inv_cost_val = sum((p.cost_price or 0.0) * (p.stock_quantity or 0) for p in products)
-        inv_retail_val = sum((p.selling_price or 0.0) * (p.stock_quantity or 0) for p in products)
-        low_stock_count = sum(1 for p in products if (p.stock_quantity or 0) <= (p.reorder_threshold or 5))
+        for_sale_products = [p for p in products if (p.item_type or "inventory") != "tool"]
+        tool_items = [p for p in products if (p.item_type or "inventory") == "tool"]
+        inv_cost_val = sum((p.cost_price or 0.0) * (p.stock_quantity or 0) for p in for_sale_products)
+        inv_retail_val = sum((p.selling_price or 0.0) * (p.stock_quantity or 0) for p in for_sale_products)
+        low_stock_count = sum(
+            1 for p in for_sale_products
+            if bool(p.is_stock_item) and (p.stock_quantity or 0) <= (p.reorder_threshold or 5)
+        )
+        in_stock_products_count = sum(1 for p in for_sale_products if (p.stock_quantity or 0) > 0)
+        sold_out_products_count = sum(1 for p in for_sale_products if (p.stock_quantity or 0) <= 0)
+        tools_total_val = sum((p.cost_price or 0.0) * (p.stock_quantity or 0) for p in tool_items)
+        tools_units_count = sum(int(p.stock_quantity or 0) for p in tool_items)
 
         # Calculate savings reserves & available funds from user's budget pools
         user_setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
@@ -1062,6 +1284,7 @@ def get_summary(
             "pending_reimbursements": round(pending_reimbursements, 2),
             "total_miles": round(total_miles, 1),
             "cogs": round(total_cogs, 2),
+            "sold_inventory_cost": round(cogs_sales, 2),
             "restock_spend": round(restock_spend, 2),
             "operating_expenses": round(operating_expenses, 2),
             "payroll_spend": round(payroll_spend, 2),
@@ -1070,21 +1293,46 @@ def get_summary(
             "profit_margin_percent": margin_pct,
             "inventory_asset_value": round(inv_cost_val, 2),
             "inventory_retail_value": round(inv_retail_val, 2),
-            "active_products_count": len(products),
+            "active_products_count": len(for_sale_products),
+            "in_stock_products_count": in_stock_products_count,
+            "sold_out_products_count": sold_out_products_count,
             "low_stock_count": low_stock_count,
+            "tools_count": len(tool_items),
+            "tools_units_count": tools_units_count,
+            "tools_total_value": round(tools_total_val, 2),
             "count": len(transactions),
         }
+
+    settings_dict = {}
+    user_setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    if user_setting and user_setting.settings_json:
+        try:
+            settings_dict = json.loads(user_setting.settings_json) or {}
+        except Exception:
+            settings_dict = {}
+
+    tithing_enabled = bool(settings_dict.get("tithingEnabled") or settings_dict.get("incomeTrackingMode") == "tithing")
+    tithing_pct = 10.0
+
+    def _is_tithing(tx) -> bool:
+        return (tx.category or "").strip().lower() in ("tithing", "giving")
 
     total_spent = sum(
         t.amount - (t.reimbursement_amount or 0.0)
         for t in transactions
-        if (t.category or "").lower() != "income" and (t.transaction_type or "expense").lower() != "sale"
+        if (t.category or "").lower() != "income"
+        and (t.transaction_type or "expense").lower() != "sale"
+        and not (tithing_enabled and _is_tithing(t))
     )
-    total_income = sum(
-        t.amount
-        for t in transactions
-        if (t.category or "").lower() == "income" or (t.transaction_type or "").lower() == "sale"
-    )
+    tithing_paid = sum(t.amount for t in transactions if _is_tithing(t)) if tithing_enabled else 0.0
+    if tithing_enabled:
+        total_income = tithing_paid * (100.0 / tithing_pct) - tithing_paid
+    else:
+        total_income = sum(
+            t.amount
+            for t in transactions
+            if (t.category or "").lower() == "income" or (t.transaction_type or "").lower() == "sale"
+        )
     return {
         "ledger_scope": "personal",
         "total_spent": round(total_spent, 2),
@@ -1599,18 +1847,44 @@ def seed_demo_data(
 
     if scope == "business":
         # Seed sample products if none exist
-        existing_prods = db.query(models.Product).filter(models.Product.user_id == uid, models.Product.is_active == True).all()
+        existing_prods = (
+            db.query(models.Product)
+            .filter(
+                models.Product.user_id == uid,
+                models.Product.is_active == True,
+                models.Product.item_type != "tool",
+            )
+            .all()
+        )
         if not existing_prods:
             demo_products = [
-                models.Product(user_id=uid, sku="SSD-NVME-1TB", name="1TB NVMe Gen4 SSD Upgrade Kit", category="Parts & Materials", cost_price=52.00, selling_price=95.00, stock_quantity=14, reorder_threshold=5, description="High-speed M.2 SSD for laptop refurbishing"),
-                models.Product(user_id=uid, sku="BAT-TP-T480", name="Replacement ThinkPad Extended Battery", category="Parts & Materials", cost_price=28.50, selling_price=65.00, stock_quantity=8, reorder_threshold=4, description="72Wh external hot-swap Li-Ion battery"),
-                models.Product(user_id=uid, sku="CBL-USBC-100W", name="Braided 100W USB-C PD Workshop Cable", category="Accessories", cost_price=4.20, selling_price=15.00, stock_quantity=3, reorder_threshold=6, description="2-meter silicone braided power cable"),
-                models.Product(user_id=uid, sku="SYS-REFURB-OPT", name="Refurbished Mini Workstation PC", category="Systems", cost_price=135.00, selling_price=280.00, stock_quantity=4, reorder_threshold=2, description="Cleaned, repasted i5 micro desktop with 16GB RAM"),
+                models.Product(user_id=uid, item_type="inventory", is_stock_item=True, sku="SSD-NVME-1TB", name="1TB NVMe Gen4 SSD Upgrade Kit", category="Parts & Materials", cost_price=52.00, selling_price=95.00, stock_quantity=14, reorder_threshold=5, description="High-speed M.2 SSD for laptop refurbishing"),
+                models.Product(user_id=uid, item_type="inventory", is_stock_item=True, sku="BAT-TP-T480", name="Replacement ThinkPad Extended Battery", category="Parts & Materials", cost_price=28.50, selling_price=65.00, stock_quantity=8, reorder_threshold=4, description="72Wh external hot-swap Li-Ion battery"),
+                models.Product(user_id=uid, item_type="inventory", is_stock_item=True, sku="CBL-USBC-100W", name="Braided 100W USB-C PD Workshop Cable", category="Accessories", cost_price=4.20, selling_price=15.00, stock_quantity=3, reorder_threshold=6, description="2-meter silicone braided power cable"),
+                models.Product(user_id=uid, item_type="inventory", is_stock_item=False, sku="SYS-REFURB-OPT", name="Refurbished Mini Workstation PC", category="Systems", cost_price=135.00, selling_price=280.00, stock_quantity=1, reorder_threshold=0, description="Cleaned, repasted i5 micro desktop with 16GB RAM"),
             ]
             for p in demo_products:
                 db.add(p)
             db.flush()
             existing_prods = demo_products
+
+        existing_tools = (
+            db.query(models.Product)
+            .filter(
+                models.Product.user_id == uid,
+                models.Product.is_active == True,
+                models.Product.item_type == "tool",
+            )
+            .all()
+        )
+        if not existing_tools:
+            demo_tools = [
+                models.Product(user_id=uid, item_type="tool", sku="TL-IFIXIT-PRO", name="iFixit Pro Tech Toolkit", category="Hand Tools", cost_price=74.95, selling_price=0.0, stock_quantity=1, reorder_threshold=0, tested_status="Working", source_location="Workbench", description="64-bit precision driver set, spudgers & anti-static wrist strap"),
+                models.Product(user_id=uid, item_type="tool", sku="TL-HAKKO-888D", name="Hakko FX-888D Soldering Station", category="Soldering & Electronics", cost_price=119.00, selling_price=0.0, stock_quantity=1, reorder_threshold=0, tested_status="Working", source_location="Workbench", description="Digital 70W soldering station with brass tip cleaner"),
+            ]
+            for tl in demo_tools:
+                db.add(tl)
+            db.flush()
 
         customers = ["Walk-In Customer", "Rogue Valley Studio", "Local Dental Clinic", "Apex Design Co.", "Online Order"]
         vendors = ["DigiKey Electronics", "iFixit Wholesale", "Newegg Business", "USPS / PirateShip", "Municipal Power"]

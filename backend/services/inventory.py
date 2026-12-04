@@ -33,6 +33,11 @@ def apply_transaction_inventory(
         )
 
     if tx_type == "sale":
+        if (getattr(product, "item_type", None) or "inventory").lower().strip() == "tool":
+            raise HTTPException(
+                status_code=400,
+                detail=f"'{product.name}' is tracked as a Tool/Equipment item and cannot be linked to a sale."
+            )
         if product.stock_quantity < qty:
             raise HTTPException(
                 status_code=400,

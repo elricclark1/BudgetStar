@@ -1,105 +1,210 @@
 /* ==========================================================================
-   Serpilas Theme System & CSS Variables
+   Unified Serpilas Theme System & CSS Variables
    ========================================================================== */
 
 :root,
-[data-theme="terminal"] {
-  --app-bg-canvas: #121212;
-  --app-bg-navbar: #18181b;
-  --app-bg-header: #18181b;
-  --app-bg-surface: #1e1e24;
-  --app-bg-surface-hover: #26262d;
-  --app-bg-elevated: #141416;
-  --app-border: #2e2e33;
-  --app-border-subtle: #27272a;
-  --app-text: #f4f4f5;
-  --app-text-dimmed: #9ca3af;
-  --app-accent: #2dd4bf;
-  --app-card-radius: 6px;
+[data-mode="dark"] {
+  --app-bg-canvas: #141413;
+  --app-bg-navbar: #1C1C1A;
+  --app-bg-header: #1C1C1A;
+  --app-bg-surface: #1C1C1A;
+  --app-bg-surface-hover: #242421;
+  --app-bg-elevated: #242421;
+  --app-bg-inset: #171715;
+  --app-border: #2E2E2A;
+  --app-border-subtle: #2E2E2A;
+  --app-border-strong: #3E3E38;
+  --app-text: #F2F0EA;
+  --app-text-dimmed: #A3A096;
+  --app-card-radius: 10px;
+  color-scheme: dark;
 }
 
-[data-theme="obsidian"] {
-  --app-bg-canvas: #0c0c0e;
-  --app-bg-navbar: #121215;
-  --app-bg-header: #121215;
-  --app-bg-surface: #16161a;
-  --app-bg-surface-hover: #1e1e24;
-  --app-bg-elevated: #0f0f12;
-  --app-border: #24242c;
-  --app-border-subtle: #1d1d24;
-  --app-text: #f4f4f5;
-  --app-text-dimmed: #9ca3af;
-  --app-accent: #2dd4bf;
-  --app-card-radius: 6px;
+[data-mode="deep-dark"] {
+  --app-bg-canvas: #070708;
+  --app-bg-navbar: #0B0B0D;
+  --app-bg-header: #0B0B0D;
+  --app-bg-surface: #0E0E10;
+  --app-bg-surface-hover: #16161A;
+  --app-bg-elevated: #16161A;
+  --app-bg-inset: #09090B;
+  --app-border: #1F1F24;
+  --app-border-subtle: #1F1F24;
+  --app-border-strong: #2E2E36;
+  --app-text: #F4F4F5;
+  --app-text-dimmed: #9CA3AF;
+  --app-card-radius: 10px;
+  color-scheme: dark;
 }
 
-[data-theme="graphite"] {
-  --app-bg-canvas: #18181b;
-  --app-bg-navbar: #222226;
-  --app-bg-header: #222226;
-  --app-bg-surface: #27272a;
-  --app-bg-surface-hover: #323236;
-  --app-bg-elevated: #1d1d20;
-  --app-border: #3f3f46;
-  --app-border-subtle: #323238;
-  --app-text: #f4f4f5;
-  --app-text-dimmed: #a1a1aa;
-  --app-accent: #2dd4bf;
-  --app-card-radius: 6px;
+[data-mode="slate-dark"] {
+  --app-bg-canvas: #0E1116;
+  --app-bg-navbar: #13171D;
+  --app-bg-header: #13171D;
+  --app-bg-surface: #161B22;
+  --app-bg-surface-hover: #1E242E;
+  --app-bg-elevated: #1E242E;
+  --app-bg-inset: #10141A;
+  --app-border: #2A313C;
+  --app-border-subtle: #2A313C;
+  --app-border-strong: #3B4454;
+  --app-text: #F0F4F8;
+  --app-text-dimmed: #9AA5B4;
+  --app-card-radius: 10px;
+  color-scheme: dark;
 }
 
-[data-theme="paper"] {
-  --app-bg-canvas: #f4f4f5;
-  --app-bg-navbar: #ffffff;
-  --app-bg-header: #ffffff;
-  --app-bg-surface: #ffffff;
-  --app-bg-surface-hover: #f0f0f2;
-  --app-bg-elevated: #f0f1f3;
-  --app-border: #d4d4d8;
-  --app-border-subtle: #e4e4e7;
-  --app-text: #18181b;
-  --app-text-dimmed: #52525b;
-  --app-accent: #0d9488;
-  --app-card-radius: 6px;
+[data-mode="light"] {
+  --app-bg-canvas: #F5F3EE;
+  --app-bg-navbar: #FFFFFF;
+  --app-bg-header: #FFFFFF;
+  --app-bg-surface: #FFFFFF;
+  --app-bg-surface-hover: #ECEAE3;
+  --app-bg-elevated: #ECEAE3;
+  --app-bg-inset: #F0EDE6;
+  --app-border: #DCD9D0;
+  --app-border-subtle: #DCD9D0;
+  --app-border-strong: #C8C4B8;
+  --app-text: #1A1A18;
+  --app-text-dimmed: #57554E;
+  --app-card-radius: 10px;
+  color-scheme: light;
 }
 
-[data-theme="amber"] {
-  --app-bg-canvas: #141311;
-  --app-bg-navbar: #191815;
-  --app-bg-header: #191815;
-  --app-bg-surface: #1e1c18;
-  --app-bg-surface-hover: #262420;
-  --app-bg-elevated: #171512;
-  --app-border: #2d2a24;
-  --app-border-subtle: #262420;
-  --app-text: #f5f5f4;
-  --app-text-dimmed: #b5afa7;
-  --app-accent: #f59e0b;
-  --app-card-radius: 6px;
+/* Curated Accents: Blueprint Sky Default */
+:root,
+[data-accent="blueprint"] {
+  --app-accent: #7AA2C4;
+  --app-accent-soft: rgba(122, 162, 196, 0.14);
+  --app-accent-border: rgba(122, 162, 196, 0.36);
+  --app-btn-text: #11161C;
+}
+[data-mode="light"][data-accent="blueprint"],
+[data-mode="light"]:not([data-accent]) {
+  --app-accent: #356896;
+  --app-accent-soft: rgba(53, 104, 150, 0.11);
+  --app-accent-border: rgba(53, 104, 150, 0.32);
+  --app-btn-text: #FFFFFF;
 }
 
-[data-theme="sage"] {
-  --app-bg-canvas: #111413;
-  --app-bg-navbar: #151a18;
-  --app-bg-header: #151a18;
-  --app-bg-surface: #181d1b;
-  --app-bg-surface-hover: #202724;
-  --app-bg-elevated: #141816;
-  --app-border: #252e2a;
-  --app-border-subtle: #1f2623;
-  --app-text: #f2f5f4;
-  --app-text-dimmed: #9db2a9;
-  --app-accent: #10b981;
-  --app-card-radius: 6px;
+[data-accent="sage"] {
+  --app-accent: #84A98C;
+  --app-accent-soft: rgba(132, 169, 140, 0.14);
+  --app-accent-border: rgba(132, 169, 140, 0.36);
+  --app-btn-text: #111813;
+}
+[data-mode="light"][data-accent="sage"] {
+  --app-accent: #3B6E47;
+  --app-accent-soft: rgba(59, 110, 71, 0.11);
+  --app-accent-border: rgba(59, 110, 71, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="violet"] {
+  --app-accent: #A896C8;
+  --app-accent-soft: rgba(168, 150, 200, 0.14);
+  --app-accent-border: rgba(168, 150, 200, 0.36);
+  --app-btn-text: #16131D;
+}
+[data-mode="light"][data-accent="violet"] {
+  --app-accent: #634D8E;
+  --app-accent-soft: rgba(99, 77, 142, 0.11);
+  --app-accent-border: rgba(99, 77, 142, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="gold"] {
+  --app-accent: #C9A86A;
+  --app-accent-soft: rgba(201, 168, 106, 0.14);
+  --app-accent-border: rgba(201, 168, 106, 0.36);
+  --app-btn-text: #1B160D;
+}
+[data-mode="light"][data-accent="gold"] {
+  --app-accent: #8B6929;
+  --app-accent-soft: rgba(139, 105, 41, 0.11);
+  --app-accent-border: rgba(139, 105, 41, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="teal"] {
+  --app-accent: #4FD1C5;
+  --app-accent-soft: rgba(79, 209, 197, 0.14);
+  --app-accent-border: rgba(79, 209, 197, 0.36);
+  --app-btn-text: #0C1A19;
+}
+[data-mode="light"][data-accent="teal"] {
+  --app-accent: #0F766E;
+  --app-accent-soft: rgba(15, 118, 110, 0.11);
+  --app-accent-border: rgba(15, 118, 110, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="amber"] {
+  --app-accent: #D99B52;
+  --app-accent-soft: rgba(217, 155, 82, 0.14);
+  --app-accent-border: rgba(217, 155, 82, 0.36);
+  --app-btn-text: #1B1308;
+}
+[data-mode="light"][data-accent="amber"] {
+  --app-accent: #9A5B13;
+  --app-accent-soft: rgba(154, 91, 19, 0.11);
+  --app-accent-border: rgba(154, 91, 19, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="coral"] {
+  --app-accent: #E07A68;
+  --app-accent-soft: rgba(224, 122, 104, 0.14);
+  --app-accent-border: rgba(224, 122, 104, 0.36);
+  --app-btn-text: #1C0E0C;
+}
+[data-mode="light"][data-accent="coral"] {
+  --app-accent: #B84330;
+  --app-accent-soft: rgba(184, 67, 48, 0.11);
+  --app-accent-border: rgba(184, 67, 48, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="rose"] {
+  --app-accent: #C985A2;
+  --app-accent-soft: rgba(201, 133, 162, 0.14);
+  --app-accent-border: rgba(201, 133, 162, 0.36);
+  --app-btn-text: #1A0F14;
+}
+[data-mode="light"][data-accent="rose"] {
+  --app-accent: #8F3F65;
+  --app-accent-soft: rgba(143, 63, 101, 0.11);
+  --app-accent-border: rgba(143, 63, 101, 0.32);
+  --app-btn-text: #FFFFFF;
+}
+
+[data-accent="mono"] {
+  --app-accent: #E5E2DC;
+  --app-accent-soft: rgba(229, 226, 220, 0.12);
+  --app-accent-border: rgba(229, 226, 220, 0.32);
+  --app-btn-text: #141413;
+}
+[data-mode="light"][data-accent="mono"] {
+  --app-accent: #1A1A18;
+  --app-accent-soft: rgba(26, 26, 24, 0.08);
+  --app-accent-border: rgba(26, 26, 24, 0.25);
+  --app-btn-text: #FFFFFF;
 }
 
 /* ==========================================================================
-   Global Resets, AppShell & Transitions
+   Global Resets, AppShell & Surface Cohesion
    ========================================================================== */
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
 
 body {
   background-color: var(--app-bg-canvas);
   color: var(--app-text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -107,6 +212,9 @@ body {
   background-color: var(--app-bg-canvas) !important;
   color: var(--app-text) !important;
   transition: background-color 0.15s ease, color 0.15s ease;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .mantine-AppShell-navbar {
@@ -119,61 +227,200 @@ body {
   background-color: var(--app-bg-header) !important;
   border-bottom: 1px solid var(--app-border-subtle) !important;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+  max-width: 100vw;
+}
+
+.mantine-ScrollArea-root {
+  max-width: 100%;
 }
 
 /* Modal overrides */
 .mantine-Modal-content {
   background-color: var(--app-bg-surface) !important;
-  border: 1px solid var(--app-border) !important;
+  border: 1px solid var(--app-border-strong) !important;
   color: var(--app-text) !important;
 }
 
 .mantine-Modal-header {
   background-color: var(--app-bg-surface) !important;
+  border-bottom: 1px solid var(--app-border) !important;
   color: var(--app-text) !important;
 }
 
-/* Light Theme Paper Overrides */
-[data-theme="paper"] .mantine-TextInput-input,
-[data-theme="paper"] .mantine-Select-input,
-[data-theme="paper"] .mantine-NumberInput-input,
-[data-theme="paper"] .mantine-DateInput-input {
-  background-color: #ffffff !important;
-  border-color: #d4d4d8 !important;
-  color: #18181b !important;
+/* Dark & Light Form / Dropdown / Table / NavLink Cohesion */
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-TextInput-input,
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-Select-input,
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-MultiSelect-input,
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-InputBase-input,
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-NumberInput-input,
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-Textarea-input,
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-DateInput-input {
+  background-color: var(--app-bg-inset) !important;
+  border-color: var(--app-border) !important;
+  color: var(--app-text) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-[data-theme="paper"] .mantine-TextInput-input:focus,
-[data-theme="paper"] .mantine-Select-input:focus,
-[data-theme="paper"] .mantine-NumberInput-input:focus,
-[data-theme="paper"] .mantine-DateInput-input:focus {
-  border-color: var(--app-accent, #0d9488) !important;
+[data-mode="light"] .mantine-TextInput-input,
+[data-mode="light"] .mantine-Select-input,
+[data-mode="light"] .mantine-MultiSelect-input,
+[data-mode="light"] .mantine-InputBase-input,
+[data-mode="light"] .mantine-NumberInput-input,
+[data-mode="light"] .mantine-Textarea-input,
+[data-mode="light"] .mantine-DateInput-input {
+  background-color: #FFFFFF !important;
+  border-color: var(--app-border) !important;
+  color: var(--app-text) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-[data-theme="paper"] .mantine-Table-table {
-  color: #18181b !important;
+.mantine-TextInput-input:hover:not(:disabled),
+.mantine-Select-input:hover:not(:disabled),
+.mantine-MultiSelect-input:hover:not(:disabled),
+.mantine-InputBase-input:hover:not(:disabled),
+.mantine-NumberInput-input:hover:not(:disabled),
+.mantine-Textarea-input:hover:not(:disabled),
+.mantine-DateInput-input:hover:not(:disabled) {
+  border-color: var(--app-border-strong) !important;
 }
 
-[data-theme="paper"] .mantine-Table-tr {
-  border-bottom-color: #e4e4e7 !important;
+.mantine-TextInput-input:focus,
+.mantine-Select-input:focus,
+.mantine-MultiSelect-input:focus-within,
+.mantine-InputBase-input:focus,
+.mantine-NumberInput-input:focus,
+.mantine-Textarea-input:focus,
+.mantine-DateInput-input:focus {
+  border-color: var(--app-accent) !important;
+  box-shadow: 0 0 0 2px var(--app-accent-soft) !important;
 }
 
-[data-theme="paper"] .mantine-Table-th {
-  color: #52525b !important;
-  border-bottom-color: #d4d4d8 !important;
+/* Unified Dropdown Popovers, Menus & Combobox Options (All Themes) */
+.mantine-Combobox-dropdown,
+.mantine-Popover-dropdown,
+.mantine-Menu-dropdown {
+  background-color: var(--app-bg-surface) !important;
+  border: 1px solid var(--app-border-strong) !important;
+  border-radius: 10px !important;
+  color: var(--app-text) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38) !important;
 }
 
-[data-theme="paper"] .mantine-NavLink-root[data-active] {
-  background-color: #f0f0f2 !important;
-  color: #18181b !important;
+.mantine-Combobox-dropdown,
+.mantine-Menu-dropdown {
+  padding: 5px !important;
 }
 
-[data-theme="paper"] .mantine-NavLink-root:hover {
-  background-color: #e4e4e7 !important;
+[data-mode="light"] .mantine-Combobox-dropdown,
+[data-mode="light"] .mantine-Popover-dropdown,
+[data-mode="light"] .mantine-Menu-dropdown {
+  box-shadow: 0 10px 28px rgba(26, 26, 24, 0.12) !important;
+}
+
+.mantine-Combobox-option,
+.mantine-Menu-item {
+  border-radius: 6px !important;
+  padding: 7px 10px !important;
+  color: var(--app-text) !important;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.mantine-Combobox-option:hover,
+.mantine-Combobox-option[data-combobox-selected],
+.mantine-Menu-item:hover,
+.mantine-Menu-item[data-hovered] {
+  background-color: var(--app-bg-surface-hover) !important;
+}
+
+.mantine-Combobox-option[data-combobox-active] {
+  background-color: var(--app-accent-soft) !important;
+  color: var(--app-text) !important;
+  font-weight: 600;
+}
+
+.mantine-Combobox-option[data-combobox-active] svg {
+  color: var(--app-accent);
+}
+
+.mantine-Combobox-empty {
+  color: var(--app-text-dimmed) !important;
+  padding: 10px 8px !important;
+  font-size: 0.8rem;
+}
+
+.mantine-Combobox-groupLabel {
+  color: var(--app-text-dimmed) !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.mantine-MultiSelect-pill {
+  background-color: var(--app-accent-soft) !important;
+  border: 1px solid var(--app-accent-border) !important;
+  color: var(--app-text) !important;
+}
+
+.mantine-Select-section,
+.mantine-MultiSelect-section,
+.mantine-InputBase-section {
+  color: var(--app-text-dimmed);
+}
+
+.mantine-SegmentedControl-root {
+  background-color: var(--app-bg-inset);
+  border: 1px solid var(--app-border);
+}
+
+.mantine-SegmentedControl-indicator {
+  background-color: var(--app-bg-elevated);
+  border: 1px solid var(--app-border-strong);
+}
+
+.mantine-SegmentedControl-label {
+  color: var(--app-text-dimmed);
+}
+
+.mantine-SegmentedControl-label[data-active] {
+  color: var(--app-text);
+}
+
+[data-mode="light"] .mantine-Table-table {
+  color: var(--app-text) !important;
+}
+
+[data-mode="light"] .mantine-Table-tr {
+  border-bottom-color: var(--app-border) !important;
+}
+
+[data-mode="light"] .mantine-Table-th {
+  color: var(--app-text-dimmed) !important;
+  border-bottom-color: var(--app-border-strong) !important;
+}
+
+.mantine-NavLink-root {
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.mantine-NavLink-root[data-active] {
+  background-color: var(--app-accent-soft) !important;
+  border: 1px solid var(--app-accent-border) !important;
+  color: var(--app-text) !important;
+}
+
+.mantine-NavLink-root:hover:not([data-active]) {
+  background-color: var(--app-bg-surface-hover) !important;
+}
+
+.mantine-Button-root:active,
+.mantine-ActionIcon-root:active {
+  transform: translateY(1px) scale(0.98);
 }
 
 /* ==========================================================================
-   Header Version Indicator & Tactile Links
+   Header Links, Theme Cards & Swatches
    ========================================================================== */
 
 .budgetstar-version-link {
@@ -182,7 +429,7 @@ body {
 }
 
 .budgetstar-version-link:hover {
-  color: var(--app-accent, #2dd4bf) !important;
+  color: var(--app-accent) !important;
   text-decoration: underline;
 }
 
@@ -222,31 +469,30 @@ body {
 .mantine-DatePicker-weekday,
 .mantine-DateInput-weekday,
 button[data-path="day"] {
-  color: #C1C2C5;
+  color: var(--app-text-dimmed);
 }
 
-/* Only Sunday (data-weekend) is red */
+/* Only Sunday (data-weekend) is muted rust/red */
 .mantine-DatePicker-day[data-weekend],
 .mantine-DateInput-day[data-weekend],
 .mantine-DatePicker-weekday[data-weekend],
 .mantine-DateInput-weekday[data-weekend],
 button[data-path="day"][data-weekend] {
-  color: #FA5252 !important;
+  color: #C97676 !important;
 }
 
-/* Ensure non-weekend days (including Saturday) are grey */
+/* Non-weekend days stay readable in both dark and light mode */
 .mantine-DatePicker-day:not([data-weekend]),
 .mantine-DateInput-day:not([data-weekend]),
 .mantine-DatePicker-weekday:not([data-weekend]),
 .mantine-DateInput-weekday:not([data-weekend]),
 button[data-path="day"]:not([data-weekend]) {
-  color: #C1C2C5 !important;
+  color: var(--app-text) !important;
 }
 
-/* Selected date retains high-contrast white text */
 .mantine-DatePicker-day[data-selected],
 .mantine-DateInput-day[data-selected],
 button[data-path="day"][data-selected] {
-  color: #FFFFFF !important;
+  color: var(--app-btn-text) !important;
+  background-color: var(--app-accent) !important;
 }
-

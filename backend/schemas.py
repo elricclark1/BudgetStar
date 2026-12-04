@@ -28,6 +28,8 @@ class TransactionBase(BaseModel):
     unit_cost_at_sale: float = 0.0
     nextcloud_file_path: Optional[str] = None
     nextcloud_file_url: Optional[str] = None
+    pool_allocations: Optional[str] = None
+    split_group_id: Optional[str] = None
 
 class TransactionCreate(TransactionBase):
     pass
@@ -58,6 +60,11 @@ class TransactionUpdate(BaseModel):
     unit_cost_at_sale: Optional[float] = None
     nextcloud_file_path: Optional[str] = None
     nextcloud_file_url: Optional[str] = None
+    pool_allocations: Optional[str] = None
+    split_group_id: Optional[str] = None
+
+class SplitTransactionRequest(BaseModel):
+    items: List[TransactionCreate]
 
 class Transaction(TransactionBase):
     id: int
@@ -67,6 +74,7 @@ class Transaction(TransactionBase):
         from_attributes = True
 
 class ProductBase(BaseModel):
+    item_type: str = "inventory" # 'inventory' or 'tool'
     sku: Optional[str] = None
     name: str
     description: Optional[str] = None
@@ -75,6 +83,7 @@ class ProductBase(BaseModel):
     selling_price: float = 0.0
     stock_quantity: int = 0
     reorder_threshold: int = 5
+    is_stock_item: bool = False
     tested_status: Optional[str] = "Untested"
     source_location: Optional[str] = None
     listing_channel: Optional[str] = None
@@ -86,6 +95,7 @@ class ProductCreate(ProductBase):
     pass
 
 class ProductUpdate(BaseModel):
+    item_type: Optional[str] = None
     sku: Optional[str] = None
     name: Optional[str] = None
     description: Optional[str] = None
@@ -94,6 +104,7 @@ class ProductUpdate(BaseModel):
     selling_price: Optional[float] = None
     stock_quantity: Optional[int] = None
     reorder_threshold: Optional[int] = None
+    is_stock_item: Optional[bool] = None
     tested_status: Optional[str] = None
     source_location: Optional[str] = None
     listing_channel: Optional[str] = None
@@ -154,6 +165,10 @@ class RecurringBase(BaseModel):
     period: str = "month"
     notes: Optional[str] = None
     day: Optional[str] = None
+    method: Optional[str] = "Cash"
+    auto_log: bool = True
+    auto_log_start: Optional[str] = None
+    last_logged_date: Optional[str] = None
     user: str = "User 1"
     ledger_scope: str = "personal"
 
