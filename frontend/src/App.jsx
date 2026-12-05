@@ -891,7 +891,7 @@ export default function App() {
   const [ncBackupResult, setNcBackupResult] = useState(null)
   const [ncUploading, setNcUploading] = useState(false)
   const [ncBrowserOpen, setNcBrowserOpen] = useState(false)
-  const [ncBrowserMode, setNcBrowserMode] = useState('browse') // 'browse' | 'select_tx'
+  const [ncBrowserMode, setNcBrowserMode] = useState('browse') // 'browse' | 'select_tx' | 'select_product' | 'select_tool'
   const [ncBrowserPath, setNcBrowserPath] = useState('/BudgetStar/Receipts')
   const [ncBrowserParent, setNcBrowserParent] = useState(null)
   const [ncBrowserItems, setNcBrowserItems] = useState([])
@@ -903,6 +903,8 @@ export default function App() {
   const [ncPreviewFile, setNcPreviewFile] = useState(null)
   const ncTxUploadInputRef = useRef(null)
   const ncBrowserUploadInputRef = useRef(null)
+  const ncProductUploadInputRef = useRef(null)
+  const ncToolUploadInputRef = useRef(null)
   const [invSearch, setInvSearch] = useState('')
   const [invLowStockOnly, setInvLowStockOnly] = useState(false)
   const [invShowSold, setInvShowSold] = useState(false)
@@ -1889,7 +1891,9 @@ export default function App() {
     tested_status: 'Untested',
     source_location: '',
     listing_channel: 'Inventory',
-    description: ''
+    description: '',
+    image_url: '',
+    nextcloud_folder_path: ''
   });
   const [editingProduct, setEditingProduct] = useState(null);
   const [toolForm, setToolForm] = useState({
@@ -1899,7 +1903,9 @@ export default function App() {
     cost_price: '',
     stock_quantity: 1,
     source_location: '',
-    description: ''
+    description: '',
+    image_url: '',
+    nextcloud_folder_path: ''
   });
   const [editingTool, setEditingTool] = useState(null);
   const [quickProductOpen, setQuickProductOpen] = useState(false);
@@ -2619,7 +2625,9 @@ export default function App() {
     tested_status: 'Untested',
     source_location: '',
     listing_channel: 'Inventory',
-    description: ''
+    description: '',
+    image_url: '',
+    nextcloud_folder_path: ''
   });
 
   const getBlankToolForm = () => ({
@@ -2629,7 +2637,9 @@ export default function App() {
     cost_price: '',
     stock_quantity: 1,
     source_location: '',
-    description: ''
+    description: '',
+    image_url: '',
+    nextcloud_folder_path: ''
   });
 
   const handleProductSubmit = async () => {
@@ -2652,6 +2662,8 @@ export default function App() {
         source_location: (productForm.source_location || '').trim() || null,
         listing_channel: (productForm.listing_channel || '').trim() || 'Inventory',
         description: (productForm.description || '').trim() || null,
+        image_url: (productForm.image_url || '').trim() || null,
+        nextcloud_folder_path: (productForm.nextcloud_folder_path || '').trim() || null,
         is_active: true
       };
 
@@ -2688,6 +2700,8 @@ export default function App() {
         source_location: (toolForm.source_location || '').trim() || null,
         listing_channel: null,
         description: (toolForm.description || '').trim() || null,
+        image_url: (toolForm.image_url || '').trim() || null,
+        nextcloud_folder_path: (toolForm.nextcloud_folder_path || '').trim() || null,
         is_active: true
       };
 
@@ -8851,6 +8865,67 @@ export default function App() {
                       />
                     </Grid.Col>
                     <Grid.Col span={12}>
+                      <Group align="flex-end" gap="xs" wrap="nowrap">
+                        <TextInput
+                          style={{ flex: 1 }}
+                          size="sm"
+                          label="Product Photo / Image (Nextcloud)"
+                          placeholder={nextcloudConfig.configured ? "Upload photo, browse Nextcloud, or paste path/URL" : "Paste image URL or connect Nextcloud in Settings"}
+                          value={productForm.nextcloud_folder_path || productForm.image_url || ''}
+                          rightSection={(productForm.nextcloud_folder_path || productForm.image_url) ? (
+                            <CloseButton
+                              size="xs"
+                              onClick={() => setProductForm({ ...productForm, image_url: '', nextcloud_folder_path: '' })}
+                              aria-label="Clear product image"
+                            />
+                          ) : null}
+                          onChange={e => {
+                            const v = e.target.value;
+                            if (v.startsWith('http://') || v.startsWith('https://')) {
+                              setProductForm({ ...productForm, image_url: v, nextcloud_folder_path: '' });
+                            } else {
+                              setProductForm({ ...productForm, nextcloud_folder_path: v, image_url: '' });
+                            }
+                          }}
+                        />
+                        {nextcloudConfig.configured && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="light"
+                              color="cyan"
+                              loading={ncUploading}
+                              leftSection={<IconCloudUpload size="0.9rem" />}
+                              onClick={() => ncProductUploadInputRef.current?.click()}
+                              title="Upload product photo directly to Nextcloud"
+                            >
+                              Upload
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="default"
+                              leftSection={<IconFolder size="0.9rem" />}
+                              onClick={() => openNextcloudBrowser('select_product', '/')}
+                              title="Browse Nextcloud for an existing photo"
+                            >
+                              Browse
+                            </Button>
+                            {productForm.nextcloud_folder_path && (
+                              <ActionIcon
+                                size="lg"
+                                variant="subtle"
+                                color="teal"
+                                onClick={() => openNextcloudPreview(productForm.nextcloud_folder_path, productForm.image_url, productForm.name || 'Product Photo')}
+                                title="Preview attached photo"
+                              >
+                                <IconEye size="1rem" />
+                              </ActionIcon>
+                            )}
+                          </>
+                        )}
+                      </Group>
+                    </Grid.Col>
+                    <Grid.Col span={12}>
                       <Group justify="flex-end" gap="xs">
                         <Button
                           variant="default"
@@ -8969,6 +9044,67 @@ export default function App() {
                         value={toolForm.description}
                         onChange={e => setToolForm({ ...toolForm, description: e.target.value })}
                       />
+                    </Grid.Col>
+                    <Grid.Col span={12}>
+                      <Group align="flex-end" gap="xs" wrap="nowrap">
+                        <TextInput
+                          style={{ flex: 1 }}
+                          size="sm"
+                          label="Tool Photo / Receipt (Nextcloud)"
+                          placeholder={nextcloudConfig.configured ? "Upload photo, browse Nextcloud, or paste path/URL" : "Paste image URL or connect Nextcloud in Settings"}
+                          value={toolForm.nextcloud_folder_path || toolForm.image_url || ''}
+                          rightSection={(toolForm.nextcloud_folder_path || toolForm.image_url) ? (
+                            <CloseButton
+                              size="xs"
+                              onClick={() => setToolForm({ ...toolForm, image_url: '', nextcloud_folder_path: '' })}
+                              aria-label="Clear tool image"
+                            />
+                          ) : null}
+                          onChange={e => {
+                            const v = e.target.value;
+                            if (v.startsWith('http://') || v.startsWith('https://')) {
+                              setToolForm({ ...toolForm, image_url: v, nextcloud_folder_path: '' });
+                            } else {
+                              setToolForm({ ...toolForm, nextcloud_folder_path: v, image_url: '' });
+                            }
+                          }}
+                        />
+                        {nextcloudConfig.configured && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="light"
+                              color="cyan"
+                              loading={ncUploading}
+                              leftSection={<IconCloudUpload size="0.9rem" />}
+                              onClick={() => ncToolUploadInputRef.current?.click()}
+                              title="Upload tool photo directly to Nextcloud"
+                            >
+                              Upload
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="default"
+                              leftSection={<IconFolder size="0.9rem" />}
+                              onClick={() => openNextcloudBrowser('select_tool', '/')}
+                              title="Browse Nextcloud for an existing photo"
+                            >
+                              Browse
+                            </Button>
+                            {toolForm.nextcloud_folder_path && (
+                              <ActionIcon
+                                size="lg"
+                                variant="subtle"
+                                color="teal"
+                                onClick={() => openNextcloudPreview(toolForm.nextcloud_folder_path, toolForm.image_url, toolForm.name || 'Tool Photo')}
+                                title="Preview attached photo"
+                              >
+                                <IconEye size="1rem" />
+                              </ActionIcon>
+                            )}
+                          </>
+                        )}
+                      </Group>
                     </Grid.Col>
                     <Grid.Col span={12}>
                       <Group justify="flex-end" gap="xs">
@@ -9232,7 +9368,36 @@ export default function App() {
                                 <Table.Td ff="monospace" style={{ fontSize: '0.78rem' }}>{p.sku || '—'}</Table.Td>
                               )}
                               <Table.Td>
-                                <Text size="sm" fw={600}>{p.name}</Text>
+                                <Group gap={6} align="center" wrap="wrap">
+                                  <Text size="sm" fw={600}>{p.name}</Text>
+                                  {nextcloudConfig.configured && p.nextcloud_folder_path ? (
+                                    <Badge
+                                      size="xs"
+                                      variant="light"
+                                      color="cyan"
+                                      leftSection={<IconPhoto size="0.68rem" />}
+                                      style={{ cursor: 'pointer' }}
+                                      title={`Preview ${p.nextcloud_folder_path}`}
+                                      onClick={() => openNextcloudPreview(p.nextcloud_folder_path, p.image_url, p.name)}
+                                    >
+                                      Photo
+                                    </Badge>
+                                  ) : p.image_url ? (
+                                    <Badge
+                                      size="xs"
+                                      variant="light"
+                                      color="cyan"
+                                      leftSection={<IconPhoto size="0.68rem" />}
+                                      component="a"
+                                      href={p.image_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ cursor: 'pointer', textDecoration: 'none' }}
+                                    >
+                                      Photo
+                                    </Badge>
+                                  ) : null}
+                                </Group>
                                 {p.description && <Text size="xs" c="dimmed">{p.description}</Text>}
                               </Table.Td>
                               <Table.Td>
@@ -9290,7 +9455,9 @@ export default function App() {
                                         category: p.category || '',
                                         cost_price: p.cost_price ?? 0,
                                         stock_quantity: p.stock_quantity ?? 1,
-                                        source_location: p.source_location || ''
+                                        source_location: p.source_location || '',
+                                        image_url: p.image_url || '',
+                                        nextcloud_folder_path: p.nextcloud_folder_path || ''
                                       });
                                       setToolFormOpen(true);
                                       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -9324,6 +9491,33 @@ export default function App() {
                                 {isStockItem && (
                                   <Badge size="xs" variant="dot" color="cyan">Stock</Badge>
                                 )}
+                                {nextcloudConfig.configured && p.nextcloud_folder_path ? (
+                                  <Badge
+                                    size="xs"
+                                    variant="light"
+                                    color="cyan"
+                                    leftSection={<IconPhoto size="0.68rem" />}
+                                    style={{ cursor: 'pointer' }}
+                                    title={`Preview ${p.nextcloud_folder_path}`}
+                                    onClick={() => openNextcloudPreview(p.nextcloud_folder_path, p.image_url, p.name)}
+                                  >
+                                    Photo
+                                  </Badge>
+                                ) : p.image_url ? (
+                                  <Badge
+                                    size="xs"
+                                    variant="light"
+                                    color="cyan"
+                                    leftSection={<IconPhoto size="0.68rem" />}
+                                    component="a"
+                                    href={p.image_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ cursor: 'pointer', textDecoration: 'none' }}
+                                  >
+                                    Photo
+                                  </Badge>
+                                ) : null}
                               </Group>
                               {p.description && <Text size="xs" c="dimmed">{p.description}</Text>}
                             </Table.Td>
@@ -9417,7 +9611,9 @@ export default function App() {
                                       reorder_threshold: p.reorder_threshold ?? 5,
                                       tested_status: p.tested_status || 'Untested',
                                       source_location: p.source_location || '',
-                                      listing_channel: p.listing_channel || 'Inventory'
+                                      listing_channel: p.listing_channel || 'Inventory',
+                                      image_url: p.image_url || '',
+                                      nextcloud_folder_path: p.nextcloud_folder_path || ''
                                     });
                                     setProductFormOpen(true);
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -15068,6 +15264,46 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
         });
       }}
     />
+    <input
+      ref={ncProductUploadInputRef}
+      type="file"
+      accept="image/*,.pdf"
+      style={{ display: 'none' }}
+      onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        const baseFolder = (nextcloudConfig.receipts_folder || '/BudgetStar/Receipts').replace(/\/+$/, '');
+        const slug = (productForm.name || 'product').trim().slice(0, 32);
+        await handleNextcloudFileUpload(f, `${baseFolder}/Inventory`, slug, (uploaded) => {
+          setProductForm(prev => ({
+            ...prev,
+            nextcloud_folder_path: uploaded.path || '',
+            image_url: uploaded.url || ''
+          }));
+        });
+      }}
+    />
+    <input
+      ref={ncToolUploadInputRef}
+      type="file"
+      accept="image/*,.pdf"
+      style={{ display: 'none' }}
+      onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        const baseFolder = (nextcloudConfig.receipts_folder || '/BudgetStar/Receipts').replace(/\/+$/, '');
+        const slug = (toolForm.name || 'tool').trim().slice(0, 32);
+        await handleNextcloudFileUpload(f, `${baseFolder}/Tools`, slug, (uploaded) => {
+          setToolForm(prev => ({
+            ...prev,
+            nextcloud_folder_path: uploaded.path || '',
+            image_url: uploaded.url || ''
+          }));
+        });
+      }}
+    />
 
     {/* Nextcloud File Browser & Picker Modal */}
     <Modal
@@ -15079,7 +15315,13 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
             <IconCloud size="0.95rem" />
           </ThemeIcon>
           <Text fw={700} size="sm">
-            {ncBrowserMode === 'select_tx' ? 'Select Receipt / File from Nextcloud' : 'Nextcloud Files'}
+            {ncBrowserMode === 'select_tx'
+              ? 'Select Receipt / File from Nextcloud'
+              : ncBrowserMode === 'select_product'
+                ? 'Select Product Photo from Nextcloud'
+                : ncBrowserMode === 'select_tool'
+                  ? 'Select Tool Photo / Receipt from Nextcloud'
+                  : 'Nextcloud Files'}
           </Text>
         </Group>
       }
@@ -15186,16 +15428,30 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                             >
                               <IconEye size="0.95rem" />
                             </ActionIcon>
-                            {ncBrowserMode === 'select_tx' && (
+                            {(ncBrowserMode === 'select_tx' || ncBrowserMode === 'select_product' || ncBrowserMode === 'select_tool') && (
                               <Button
                                 size="compact-xs"
                                 color="cyan"
                                 onClick={() => {
-                                  setForm(prev => ({
-                                    ...prev,
-                                    nextcloud_file_path: item.path,
-                                    nextcloud_file_url: item.url || ''
-                                  }));
+                                  if (ncBrowserMode === 'select_tx') {
+                                    setForm(prev => ({
+                                      ...prev,
+                                      nextcloud_file_path: item.path,
+                                      nextcloud_file_url: item.url || ''
+                                    }));
+                                  } else if (ncBrowserMode === 'select_product') {
+                                    setProductForm(prev => ({
+                                      ...prev,
+                                      nextcloud_folder_path: item.path,
+                                      image_url: item.url || ''
+                                    }));
+                                  } else if (ncBrowserMode === 'select_tool') {
+                                    setToolForm(prev => ({
+                                      ...prev,
+                                      nextcloud_folder_path: item.path,
+                                      image_url: item.url || ''
+                                    }));
+                                  }
                                   setNcBrowserOpen(false);
                                 }}
                               >
