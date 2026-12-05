@@ -12,7 +12,7 @@ class Transaction(Base):
     description = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
     necessity = Column(Integer, CheckConstraint('necessity >= 1 AND necessity <= 5'), nullable=False, default=3)
-    method = Column(String, nullable=False, default="Credit Card")
+    method = Column(String, nullable=False, default="")
     category = Column(String, nullable=False, default="Miscellaneous")
     user = Column(String, nullable=False, default="User 1")
     tag = Column(String, nullable=True)
@@ -120,7 +120,7 @@ class Recurring(Base):
     period = Column(String, nullable=False, default="month") # 'month', 'year', 'week'
     notes = Column(String, nullable=True)
     day = Column(String, nullable=True)
-    method = Column(String, nullable=True, default="Cash")
+    method = Column(String, nullable=True, default="")
     auto_log = Column(Boolean, nullable=False, default=True)
     auto_log_start = Column(String, nullable=True)
     last_logged_date = Column(String, nullable=True)

@@ -7,7 +7,7 @@ class TransactionBase(BaseModel):
     description: str
     amount: float
     necessity: int = 3
-    method: str = "Credit Card"
+    method: str = ""
     category: str = "Miscellaneous"
     user: str = "User 1"
     tag: Optional[str] = None
@@ -70,7 +70,7 @@ class Transaction(TransactionBase):
     id: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class ProductBase(BaseModel):
@@ -118,7 +118,7 @@ class Product(ProductBase):
     updated_at: Optional[datetime.datetime] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class InventoryAdjustmentRequest(BaseModel):
@@ -136,7 +136,7 @@ class InventoryMovement(BaseModel):
     timestamp: Optional[datetime.datetime] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class GoalBase(BaseModel):
@@ -155,7 +155,7 @@ class Goal(GoalBase):
     id: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class RecurringBase(BaseModel):
@@ -165,7 +165,7 @@ class RecurringBase(BaseModel):
     period: str = "month"
     notes: Optional[str] = None
     day: Optional[str] = None
-    method: Optional[str] = "Cash"
+    method: Optional[str] = ""
     auto_log: bool = True
     auto_log_start: Optional[str] = None
     last_logged_date: Optional[str] = None
@@ -179,7 +179,7 @@ class Recurring(RecurringBase):
     id: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class AssetBase(BaseModel):
@@ -198,7 +198,7 @@ class Asset(AssetBase):
     id: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class SavingBase(BaseModel):
@@ -215,7 +215,7 @@ class Saving(SavingBase):
     id: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class SavingsAccountBase(BaseModel):
@@ -229,7 +229,7 @@ class SavingsAccount(SavingsAccountBase):
     id: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
         from_attributes = True
 
 class BulkImportRequest(BaseModel):
@@ -253,3 +253,17 @@ class DispatchSubscribeRequest(BaseModel):
 class McpKeyCreate(BaseModel):
     name: str = "Default AI Key"
     scope: str = "read_write" # 'read_only' or 'read_write'
+
+class NextcloudConfigUpdate(BaseModel):
+    url: str
+    username: str
+    token: Optional[str] = None
+    receipts_folder: Optional[str] = "/BudgetStar/Receipts"
+    clear_token: bool = False
+
+class NextcloudTestRequest(BaseModel):
+    url: Optional[str] = None
+    username: Optional[str] = None
+    token: Optional[str] = None
+    receipts_folder: Optional[str] = None
+    create_folder: bool = True

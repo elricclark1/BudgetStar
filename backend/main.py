@@ -6,7 +6,8 @@ import io
 import uuid
 import zipfile
 import xml.etree.ElementTree as ET
-from fastapi import FastAPI, Depends, HTTPException, Query, Body, status, File, UploadFile
+from fastapi import FastAPI, Depends, HTTPException, Query, Body, Form, status, File, UploadFile
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import List, Optional
@@ -19,6 +20,7 @@ from services.inventory import (
     reverse_transaction_inventory,
     adjust_product_stock,
 )
+from services import nextcloud as nc_service
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import date, timedelta
 
@@ -27,8 +29,9 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.5.0",
-    description="Clean, open-source personal & business finance, inventory, budgeting, and asset tracking API."
+    version="2.5.4",
+    description="Clean, open-source personal & business finance, inventory, budgeting, and asset tracking API.",
+    root_path=os.environ.get("API_ROOT_PATH", "/api"),
 )
 
 def run_schema_migrations():
@@ -274,7 +277,7 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.5.0"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.5.4"}
 
 # --- User Settings & UI Preferences ---
 
@@ -291,7 +294,7 @@ def get_user_settings(
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.5.0",
+            "activeVersion": "2.5.4",
         }
     try:
         data = json.loads(setting.settings_json)
@@ -307,22 +310,25 @@ def get_user_settings(
         data["isBetaEligible"] = is_eligible
         if not is_eligible:
             data["betaEnabled"] = False
-            data["activeVersion"] = "2.5.0"
+            data["activeVersion"] = "2.5.4"
         else:
             if "betaEnabled" not in data:
                 data["betaEnabled"] = True
-            data["activeVersion"] = "2.5.0"
+            data["activeVersion"] = "2.5.4"
         return data
     except Exception:
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.5.0",
+            "activeVersion": "2.5.4",
         }
 
 @app.put("/settings/")
 def update_user_settings(payload: dict = Body(...), user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
     uid = user_id or "default"
+    # Never persist raw Nextcloud secrets inside the generic settings JSON blob
+    if isinstance(payload, dict) and "nextcloudToken" in payload:
+        payload = {k: v for k, v in payload.items() if k != "nextcloudToken"}
     payload_str = json.dumps(payload)
     verify_storage_quota(db, uid, incoming_bytes=len(payload_str.encode('utf-8')))
     setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
@@ -2096,3 +2102,306 @@ def subscribe_dispatches(req: schemas.DispatchSubscribeRequest):
         return {"ok": True, "message": "Successfully subscribed to Serpilas Workshop Dispatches."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to record subscription: {str(e)}")
+
+# --- Nextcloud WebDAV Integration Endpoints ---
+
+def _require_nextcloud_uid(user_id: Optional[str]) -> str:
+    if not user_id and os.environ.get("CLERK_JWKS_URL"):
+        raise HTTPException(status_code=401, detail="Sign in is required to use Nextcloud integration.")
+    return user_id or "default"
+
+def _get_saved_nextcloud_creds(db: Session, uid: str) -> tuple[str, str, str, str]:
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    if not setting or not setting.nextcloud_url or not setting.nextcloud_username or not setting.nextcloud_token:
+        raise HTTPException(status_code=400, detail="Nextcloud is not configured yet. Add your Nextcloud server URL, username, and App Password in Settings.")
+    try:
+        plain_token = nc_service.decrypt_token(setting.nextcloud_token)
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    if not plain_token:
+        raise HTTPException(status_code=400, detail="Nextcloud App Password is missing. Re-save it in Settings.")
+    folder = setting.nextcloud_receipts_folder or "/BudgetStar/Receipts"
+    return setting.nextcloud_url, setting.nextcloud_username, plain_token, folder
+
+@app.get("/nextcloud/config")
+def get_nextcloud_config(user_id: Optional[str] = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    if not user_id and os.environ.get("CLERK_JWKS_URL"):
+        return {
+            "authenticated": False,
+            "configured": False,
+            "url": "",
+            "username": "",
+            "receipts_folder": "/BudgetStar/Receipts",
+            "has_token": False,
+        }
+    uid = user_id or "default"
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    url = (setting.nextcloud_url or "") if setting else ""
+    username = (setting.nextcloud_username or "") if setting else ""
+    has_token = bool(setting and setting.nextcloud_token)
+    folder = (setting.nextcloud_receipts_folder or "/BudgetStar/Receipts") if setting else "/BudgetStar/Receipts"
+    return {
+        "authenticated": True,
+        "configured": bool(url and username and has_token),
+        "url": url,
+        "username": username,
+        "receipts_folder": folder,
+        "has_token": has_token,
+    }
+
+@app.put("/nextcloud/config")
+def update_nextcloud_config(
+    req: schemas.NextcloudConfigUpdate,
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    try:
+        clean_url = nc_service.normalize_nextcloud_url(req.url)
+        clean_folder = nc_service.normalize_dav_path(req.receipts_folder, default="/BudgetStar/Receipts")
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    clean_user = (req.username or "").strip()
+    if not clean_user:
+        raise HTTPException(status_code=400, detail="Nextcloud username is required.")
+
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    if not setting:
+        setting = models.UserSettings(user_id=uid, settings_json="{}")
+        db.add(setting)
+
+    setting.nextcloud_url = clean_url
+    setting.nextcloud_username = clean_user
+    setting.nextcloud_receipts_folder = clean_folder
+    if req.clear_token:
+        setting.nextcloud_token = None
+    elif req.token is not None and req.token.strip():
+        setting.nextcloud_token = nc_service.encrypt_token(req.token.strip())
+    setting.updated_at = datetime.datetime.utcnow()
+
+    db.commit()
+    db.refresh(setting)
+    has_token = bool(setting.nextcloud_token)
+    return {
+        "ok": True,
+        "configured": bool(setting.nextcloud_url and setting.nextcloud_username and has_token),
+        "url": setting.nextcloud_url,
+        "username": setting.nextcloud_username,
+        "receipts_folder": setting.nextcloud_receipts_folder,
+        "has_token": has_token,
+    }
+
+@app.delete("/nextcloud/config")
+def disconnect_nextcloud_config(
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    if setting:
+        setting.nextcloud_url = None
+        setting.nextcloud_username = None
+        setting.nextcloud_token = None
+        setting.nextcloud_receipts_folder = "/BudgetStar/Receipts"
+        setting.updated_at = datetime.datetime.utcnow()
+        db.commit()
+    return {
+        "ok": True,
+        "configured": False,
+        "url": "",
+        "username": "",
+        "receipts_folder": "/BudgetStar/Receipts",
+        "has_token": False,
+    }
+
+@app.post("/nextcloud/test")
+def test_nextcloud_connection(
+    req: Optional[schemas.NextcloudTestRequest] = Body(default=None),
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+
+    url = (req.url if req and req.url else None) or (setting.nextcloud_url if setting else None)
+    username = (req.username if req and req.username else None) or (setting.nextcloud_username if setting else None)
+    folder = (req.receipts_folder if req and req.receipts_folder else None) or (setting.nextcloud_receipts_folder if setting else "/BudgetStar/Receipts")
+    create_folder = req.create_folder if req is not None else True
+
+    raw_token = (req.token.strip() if (req and req.token and req.token.strip()) else None)
+    if not raw_token and setting and setting.nextcloud_token:
+        try:
+            raw_token = nc_service.decrypt_token(setting.nextcloud_token)
+        except nc_service.NextcloudError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    if not url or not username or not raw_token:
+        raise HTTPException(status_code=400, detail="Server URL, username, and App Password are required to test Nextcloud.")
+
+    try:
+        return nc_service.test_connection(url, username, raw_token, receipts_folder=folder, create_folder=create_folder)
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+@app.get("/nextcloud/files")
+def list_nextcloud_files(
+    path: Optional[str] = Query(default=None),
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    url, username, token, default_folder = _get_saved_nextcloud_creds(db, uid)
+    target_path = path if (path is not None and path.strip() != "") else default_folder
+    try:
+        if target_path == default_folder:
+            nc_service.ensure_folder(url, username, token, default_folder)
+        return nc_service.list_files(url, username, token, target_path)
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+@app.post("/nextcloud/upload")
+async def upload_to_nextcloud(
+    file: UploadFile = File(...),
+    folder: Optional[str] = Form(default=None),
+    prefix: Optional[str] = Form(default=None),
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    url, username, token, default_folder = _get_saved_nextcloud_creds(db, uid)
+    target_folder = folder.strip() if (folder and folder.strip()) else default_folder
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(content) > nc_service.MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds the 20 MB upload limit.")
+
+    orig_name = file.filename or "receipt"
+    if prefix and prefix.strip():
+        clean_prefix = nc_service.sanitize_filename(prefix.strip())[:60]
+        clean_orig = nc_service.sanitize_filename(orig_name)
+        filename = f"{clean_prefix}_{clean_orig}" if clean_prefix else clean_orig
+    else:
+        filename = nc_service.sanitize_filename(orig_name)
+
+    try:
+        return nc_service.upload_file(
+            url,
+            username,
+            token,
+            target_folder,
+            filename,
+            content,
+            content_type=file.content_type or "application/octet-stream",
+        )
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+@app.get("/nextcloud/preview")
+def preview_nextcloud_file(
+    path: str = Query(...),
+    download: bool = Query(default=False),
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    url, username, token, _ = _get_saved_nextcloud_creds(db, uid)
+    try:
+        data, content_type, filename = nc_service.download_file(url, username, token, path)
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    safe_inline_types = {"image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf", "text/plain"}
+    disposition = "attachment" if (download or content_type.lower() not in safe_inline_types) else "inline"
+    safe_dl_name = nc_service.sanitize_filename(filename)
+    return Response(
+        content=data,
+        media_type=content_type if disposition == "inline" else "application/octet-stream",
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{safe_dl_name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=60",
+        },
+    )
+
+@app.post("/nextcloud/backup")
+def backup_database_to_nextcloud(
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    url, username, token, default_folder = _get_saved_nextcloud_creds(db, uid)
+
+    def _serialize_row(obj):
+        d = {}
+        for col in obj.__table__.columns:
+            if col.name in ("user_id", "nextcloud_token"):
+                continue
+            val = getattr(obj, col.name)
+            if isinstance(val, (datetime.date, datetime.datetime)):
+                d[col.name] = val.isoformat()
+            else:
+                d[col.name] = val
+        return d
+
+    setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
+    settings_dict = None
+    if setting and setting.settings_json:
+        try:
+            settings_dict = json.loads(setting.settings_json)
+            if isinstance(settings_dict, dict):
+                settings_dict.pop("nextcloudToken", None)
+        except Exception:
+            settings_dict = None
+
+    txs = [_serialize_row(r) for r in db.query(models.Transaction).filter(models.Transaction.user_id == uid).all()]
+    prods = [_serialize_row(r) for r in db.query(models.Product).filter(models.Product.user_id == uid).all()]
+    goals = [_serialize_row(r) for r in db.query(models.Goal).filter(models.Goal.user_id == uid).all()]
+    recs = [_serialize_row(r) for r in db.query(models.Recurring).filter(models.Recurring.user_id == uid).all()]
+    assets = [_serialize_row(r) for r in db.query(models.Asset).filter(models.Asset.user_id == uid).all()]
+    savings = [_serialize_row(r) for r in db.query(models.Saving).filter(models.Saving.user_id == uid).all()]
+    sav_accts = [_serialize_row(r) for r in db.query(models.SavingsAccount).filter(models.SavingsAccount.user_id == uid).all()]
+
+    backup_payload = {
+        "exported_at": datetime.datetime.utcnow().isoformat() + "Z",
+        "app": "BudgetStar",
+        "settings": settings_dict,
+        "transactions": txs,
+        "products": prods,
+        "goals": goals,
+        "recurrings": recs,
+        "assets": assets,
+        "savings": savings,
+        "savings_accounts": sav_accts,
+    }
+    backup_bytes = json.dumps(backup_payload, indent=2).encode("utf-8")
+    ts = datetime.datetime.utcnow().strftime("%Y-%m-%d_%H%M%S")
+    backup_folder = f"{default_folder.rstrip('/')}/Backups"
+    filename = f"budgetstar-backup-{ts}.json"
+
+    try:
+        res = nc_service.upload_file(
+            url,
+            username,
+            token,
+            backup_folder,
+            filename,
+            backup_bytes,
+            content_type="application/json",
+        )
+    except nc_service.NextcloudError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    return {
+        **res,
+        "counts": {
+            "transactions": len(txs),
+            "products": len(prods),
+            "goals": len(goals),
+            "recurrings": len(recs),
+            "assets": len(assets),
+            "savings": len(savings),
+        },
+    }

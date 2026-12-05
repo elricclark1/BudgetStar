@@ -9,6 +9,7 @@ import {
   Table,
   Text,
   TextInput,
+  PasswordInput,
   Autocomplete,
   NumberInput,
   Select,
@@ -55,6 +56,12 @@ import {
   IconSettings, 
   IconDatabase, 
   IconCloud, 
+  IconCloudUpload,
+  IconFolder,
+  IconFile,
+  IconPhoto,
+  IconPaperclip,
+  IconExternalLink,
   IconChevronDown, 
   IconChevronUp, 
   IconChevronLeft,
@@ -96,6 +103,7 @@ import {
   IconCopy,
   IconRobot,
   IconArrowsExchange,
+  IconArrowsSort,
   IconArrowsSplit,
   IconBuildingStore,
   IconChartPie,
@@ -355,8 +363,8 @@ const getDefaultNecessityForCategory = (categoryName, customMap = null) => {
   return 4;
 };
 
-const STABLE_VERSION = '2.5.0';
-const BETA_VERSION = '2.5.0';
+const STABLE_VERSION = '2.5.4';
+const BETA_VERSION = '2.5.4';
 const APP_VERSION = STABLE_VERSION;
 
 // Allowlist of Clerk account emails that have access to the Beta channel (v2.4.3b)
@@ -406,6 +414,59 @@ const DEFAULT_BUSINESS_CATEGORIES = [
   'Pay Employee',
   'Other'
 ];
+
+const DEFAULT_BUSINESS_DASHBOARD_CARDS = [
+  'revenue',
+  'expenses',
+  'net_cash',
+  'available_funds',
+  'miles',
+  'inventory_value'
+];
+
+const ALL_BUSINESS_DASHBOARD_CARD_OPTIONS = [
+  { id: 'revenue', label: 'Gross Revenue', desc: 'Total sales revenue & sales count' },
+  { id: 'expenses', label: 'Total Expenses', desc: 'COGS, operating costs & owed reimbursements' },
+  { id: 'net_cash', label: 'Net Cash Balance', desc: 'Gross cash on hand (Revenue − Expenses)' },
+  { id: 'available_funds', label: 'Available Funds', desc: 'Operating cash minus locked savings reserves' },
+  { id: 'miles', label: 'Business Miles', desc: 'Pickup & delivery mileage (IRS deduction)' },
+  { id: 'inventory_value', label: 'Inventory Value (Cost)', desc: 'Total cost valuation & units in stock' },
+  { id: 'inventory_retail', label: 'Inventory Retail Value', desc: 'Projected retail value & est. profit margin' },
+  { id: 'inventory_count', label: 'Inventory Stock Count', desc: 'Active products, units in stock, sold & low-stock alerts' },
+  { id: 'tools_count', label: 'Workshop Tools & Equipment', desc: 'Number of tracked tools, total units & tool investment' },
+  { id: 'net_profit', label: 'Net Profit & Margin', desc: 'Net profit dollars and profit margin %' },
+  { id: 'reserves', label: 'Business Reserves', desc: 'Total cash held in reserve / tax pools' },
+  { id: 'pending_reimb', label: 'Pending Reimbursements', desc: 'Unreimbursed out-of-pocket employee expenses' },
+  { id: 'payroll', label: 'Employee Payouts', desc: 'Total wages & payouts recorded in period' }
+];
+
+const DEFAULT_PERSONAL_DASHBOARD_CARDS = [
+  'total_spend',
+  'spent_this_month',
+  'monthly_pace',
+  'avg_month',
+  'daily_pace'
+];
+
+const ALL_PERSONAL_DASHBOARD_CARD_OPTIONS = [
+  { id: 'total_spend', label: 'Total Spend', desc: 'Total spent for selected time period' },
+  { id: 'spent_this_month', label: 'Spent This Month', desc: 'Current month-to-date spending' },
+  { id: 'monthly_pace', label: 'Monthly Pace', desc: 'Comparison vs 3-month variable spending baseline' },
+  { id: 'avg_month', label: 'Avg. / Month', desc: 'Monthly average for selected period' },
+  { id: 'daily_pace', label: 'Daily Pace Limit', desc: 'Remaining daily spending ceiling' },
+  { id: 'tx_count', label: 'Transactions Logged', desc: 'Number of transactions in selected period' },
+  { id: 'recurrings_monthly', label: 'Monthly Subscriptions', desc: 'Estimated monthly recurring commitments' },
+  { id: 'savings_total', label: 'Total Savings', desc: 'Combined balance across savings entries' },
+  { id: 'assets_value', label: 'Total Asset Value', desc: 'Current valuation across tracked assets' }
+];
+
+const DEFAULT_DASHBOARD_SECTIONS = {
+  kpi_cards: true,
+  pools_or_goals: true,
+  spending_chart: true,
+  monthly_trend: true,
+  recent_transactions: false
+};
 
 const THEME_OPTIONS = [
   {
@@ -728,7 +789,19 @@ function CreatableDropdown({
             }
           }}
           rightSection={
-            value ? (
+            trimmed && !exactOptionMatch ? (
+              <ActionIcon
+                size="xs"
+                variant="light"
+                color="teal"
+                title={`Add "${trimmed}"`}
+                aria-label={`Add ${trimmed}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => commitValue(trimmed)}
+              >
+                <IconPlus size="0.8rem" />
+              </ActionIcon>
+            ) : value ? (
               <CloseButton
                 size="xs"
                 onMouseDown={(e) => e.preventDefault()}
@@ -738,11 +811,13 @@ function CreatableDropdown({
                 }}
                 aria-label={`Clear ${label || 'value'}`}
               />
+            ) : mergedOptions.length === 0 ? (
+              <IconPlus size="0.85rem" style={{ opacity: 0.65 }} />
             ) : (
               <Combobox.Chevron />
             )
           }
-          rightSectionPointerEvents={value ? 'all' : 'none'}
+          rightSectionPointerEvents={(value || (trimmed && !exactOptionMatch)) ? 'all' : 'none'}
         />
       </Combobox.Target>
 
@@ -770,7 +845,12 @@ function CreatableDropdown({
             </Combobox.Option>
           )}
           {filteredOptions.length === 0 && trimmed.length === 0 && (
-            <Combobox.Empty>Type to add a new option</Combobox.Empty>
+            <Combobox.Empty>
+              <Group gap={5} justify="center" wrap="nowrap">
+                <IconPlus size="0.78rem" />
+                <span>Type and press Enter or + to add</span>
+              </Group>
+            </Combobox.Empty>
           )}
         </Combobox.Options>
       </Combobox.Dropdown>
@@ -790,11 +870,51 @@ export default function App() {
   const [newKeySecret, setNewKeySecret] = useState(null)
   const [mcpKeyName, setMcpKeyName] = useState('Claude Desktop / AI Assistant')
   const [mcpKeyScope, setMcpKeyScope] = useState('read_write')
+  // Nextcloud WebDAV integration state
+  const [nextcloudConfig, setNextcloudConfig] = useState({
+    configured: false,
+    url: '',
+    username: '',
+    receipts_folder: '/BudgetStar/Receipts',
+    has_token: false
+  })
+  const [nextcloudForm, setNextcloudForm] = useState({
+    url: '',
+    username: '',
+    token: '',
+    receipts_folder: '/BudgetStar/Receipts'
+  })
+  const [ncSaving, setNcSaving] = useState(false)
+  const [ncTesting, setNcTesting] = useState(false)
+  const [ncTestResult, setNcTestResult] = useState(null)
+  const [ncBackingUp, setNcBackingUp] = useState(false)
+  const [ncBackupResult, setNcBackupResult] = useState(null)
+  const [ncUploading, setNcUploading] = useState(false)
+  const [ncBrowserOpen, setNcBrowserOpen] = useState(false)
+  const [ncBrowserMode, setNcBrowserMode] = useState('browse') // 'browse' | 'select_tx'
+  const [ncBrowserPath, setNcBrowserPath] = useState('/BudgetStar/Receipts')
+  const [ncBrowserParent, setNcBrowserParent] = useState(null)
+  const [ncBrowserItems, setNcBrowserItems] = useState([])
+  const [ncBrowserLoading, setNcBrowserLoading] = useState(false)
+  const [ncBrowserError, setNcBrowserError] = useState(null)
+  const [ncPreviewOpen, setNcPreviewOpen] = useState(false)
+  const [ncPreviewLoading, setNcPreviewLoading] = useState(false)
+  const [ncPreviewError, setNcPreviewError] = useState(null)
+  const [ncPreviewFile, setNcPreviewFile] = useState(null)
+  const ncTxUploadInputRef = useRef(null)
+  const ncBrowserUploadInputRef = useRef(null)
   const [invSearch, setInvSearch] = useState('')
   const [invLowStockOnly, setInvLowStockOnly] = useState(false)
   const [invShowSold, setInvShowSold] = useState(false)
   const [invTab, setInvTab] = useState('inventory') // 'inventory' | 'tools'
   const [invStatusFilter, setInvStatusFilter] = useState('all')
+  const [invCategoryFilter, setInvCategoryFilter] = useState('all')
+  const [invLocationFilter, setInvLocationFilter] = useState('all')
+  const [invChannelFilter, setInvChannelFilter] = useState('all')
+  const [invStockTypeFilter, setInvStockTypeFilter] = useState('all')
+  const [invFiltersOpen, setInvFiltersOpen] = useState(false)
+  const [invSortBy, setInvSortBy] = useState('newest')
+  const [invSortDir, setInvSortDir] = useState('desc')
   const [productFormOpen, setProductFormOpen] = useState(false)
   const [toolFormOpen, setToolFormOpen] = useState(false)
   const [view, setView] = useState('dashboard') // 'dashboard', 'log', 'inventory', 'pools', 'trends', 'cashflow', 'goals', 'recurrings', 'assets', 'savings', 'settings', 'info'
@@ -992,19 +1112,22 @@ export default function App() {
     tithingPercent: 10,
     savingsEnabled: true,
     manualIncome: '0',
-    paymentMethods: ['Cash', 'Debit Card', 'Credit Card', 'Bank Transfer'],
-    businessPaymentMethods: ['Company Cash', 'Employee Reimbursement', 'Internal'],
+    paymentMethods: [],
+    businessPaymentMethods: [],
     sourceLocations: ['Yard Sale', 'Estate Sale', 'Facebook Marketplace', 'eBay', 'Local Pickup'],
     inventoryCategories: ['Hardware & Electronics', 'Parts & Materials', 'Systems', 'Accessories', 'Peripherals', 'Other'],
-    toolCategories: ['Hand Tools', 'Power Tools', 'Soldering & Electronics', 'Diagnostics & Testing', 'Workshop Equipment', 'Storage & Organization', 'Safety & Supplies', 'Other'],
-    toolLocations: ['Workbench', 'Tool Chest', 'Pegboard', 'Storage Shelf', 'Mobile Kit', 'Garage'],
+    toolCategories: [],
+    toolLocations: [],
     businessLocations: ['Facebook Marketplace', 'Craigslist', 'eBay', 'Local Store', 'Online'],
     businessVendors: ['Mouser', 'DigiKey', 'USPS', 'Amazon', 'Home Depot'],
     businessSources: ['Business Checking', 'Company Cash', 'Stripe', 'PayPal'],
     customCategories: ['Groceries', 'Eat out', 'Fuel', 'Living/Utilities', 'Subscription', 'Fun', 'Clothing', 'Education', 'Transportation', 'Gifts', 'Personal Care', 'Travel Vacation', 'Income', 'Other'],
     theme: 'dark',
     accentColor: 'blueprint',
-    accentColorHex: '#7AA2C4'
+    accentColorHex: '#7AA2C4',
+    businessDashboardCards: DEFAULT_BUSINESS_DASHBOARD_CARDS,
+    personalDashboardCards: DEFAULT_PERSONAL_DASHBOARD_CARDS,
+    dashboardSections: { ...DEFAULT_DASHBOARD_SECTIONS }
   };
 
   const sanitizeSettings = (raw, base = DEFAULT_SETTINGS_OBJ) => {
@@ -1068,13 +1191,7 @@ export default function App() {
     merged.hiddenTabs = Array.from(new Set(
       rawHidden.filter(id => validSet.has(id) && id !== 'dashboard' && id !== 'settings')
     ));
-    if (!Array.isArray(merged.paymentMethods) || merged.paymentMethods.length === 0) {
-      merged.paymentMethods = DEFAULT_SETTINGS_OBJ.paymentMethods;
-    }
-    if (!Array.isArray(merged.businessPaymentMethods) || merged.businessPaymentMethods.length === 0) {
-      merged.businessPaymentMethods = DEFAULT_SETTINGS_OBJ.businessPaymentMethods;
-    }
-    ['sourceLocations', 'inventoryCategories', 'toolCategories', 'toolLocations', 'businessLocations', 'businessVendors', 'businessSources'].forEach(key => {
+    ['paymentMethods', 'businessPaymentMethods', 'sourceLocations', 'inventoryCategories', 'toolCategories', 'toolLocations', 'businessLocations', 'businessVendors', 'businessSources'].forEach(key => {
       if (!Array.isArray(merged[key])) {
         merged[key] = DEFAULT_SETTINGS_OBJ[key];
       } else {
@@ -1096,6 +1213,22 @@ export default function App() {
       })));
     }
     merged.theme = normalizeThemeMode(merged.theme);
+    const validBizCards = new Set(ALL_BUSINESS_DASHBOARD_CARD_OPTIONS.map(c => c.id));
+    if (!Array.isArray(merged.businessDashboardCards)) {
+      merged.businessDashboardCards = [...DEFAULT_BUSINESS_DASHBOARD_CARDS];
+    } else {
+      merged.businessDashboardCards = Array.from(new Set(merged.businessDashboardCards.filter(id => validBizCards.has(id))));
+    }
+    const validPersonalCards = new Set(ALL_PERSONAL_DASHBOARD_CARD_OPTIONS.map(c => c.id));
+    if (!Array.isArray(merged.personalDashboardCards)) {
+      merged.personalDashboardCards = [...DEFAULT_PERSONAL_DASHBOARD_CARDS];
+    } else {
+      merged.personalDashboardCards = Array.from(new Set(merged.personalDashboardCards.filter(id => validPersonalCards.has(id))));
+    }
+    merged.dashboardSections = {
+      ...DEFAULT_DASHBOARD_SECTIONS,
+      ...(merged.dashboardSections && typeof merged.dashboardSections === 'object' ? merged.dashboardSections : {})
+    };
     merged.accentColor = normalizeAccentId(merged.accentColor);
     const matchedAccent = ACCENT_OPTIONS.find(a => a.id === merged.accentColor) || ACCENT_OPTIONS[0];
     merged.accentColorHex = merged.theme === 'light' ? matchedAccent.lightColor : matchedAccent.color;
@@ -1313,6 +1446,7 @@ export default function App() {
     if (isSignedIn && isLoaded) {
       fetchSettings();
       fetchMcpKeys();
+      fetchNextcloudConfig();
     }
   }, [isSignedIn, isLoaded, userEmail]);
 
@@ -1699,8 +1833,8 @@ export default function App() {
     amount: '',
     necessity: (settings.appMode === 'business') ? 3 : getDefaultNecessityForCategory('Groceries', settings.categoryNecessityDefaults),
     method: (settings.appMode === 'business')
-      ? ((settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || 'Company Cash')
-      : ((settings.paymentMethods && settings.paymentMethods[0]) || 'Cash'),
+      ? ((settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || '')
+      : ((settings.paymentMethods && settings.paymentMethods[0]) || ''),
     category: (settings.appMode === 'business') ? 'Parts & Materials' : 'Groceries',
     user: 'User 1',
     tag: '',
@@ -1725,12 +1859,12 @@ export default function App() {
   useEffect(() => {
     if (editingId) return;
     const validList = isBusinessMode
-      ? (settings.businessPaymentMethods || ['Company Cash', 'Employee Reimbursement', 'Internal'])
-      : (settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods);
+      ? (settings.businessPaymentMethods || [])
+      : (settings.paymentMethods || []);
     const preferred = isBusinessMode
-      ? (validList.find(m => m !== 'Internal') || 'Company Cash')
-      : (validList[0] || 'Cash');
-    if (form.transaction_type !== 'transfer' && (!form.method || !validList.includes(form.method))) {
+      ? (validList.find(m => m !== 'Internal') || '')
+      : (validList[0] || '');
+    if (form.transaction_type !== 'transfer' && validList.length > 0 && (!form.method || !validList.includes(form.method))) {
       setForm(prev => ({ ...prev, method: preferred }));
     }
     if (!isBusinessMode) {
@@ -1761,7 +1895,7 @@ export default function App() {
   const [toolForm, setToolForm] = useState({
     sku: '',
     name: '',
-    category: 'Hand Tools',
+    category: '',
     cost_price: '',
     stock_quantity: 1,
     source_location: '',
@@ -1779,6 +1913,17 @@ export default function App() {
     is_stock_item: false,
     tested_status: 'Untested',
     source_location: '',
+    sku: ''
+  });
+  const [quickToolOpen, setQuickToolOpen] = useState(false);
+  const [quickToolSaving, setQuickToolSaving] = useState(false);
+  const [quickToolForm, setQuickToolForm] = useState({
+    name: '',
+    category: '',
+    cost_price: '',
+    stock_quantity: 1,
+    source_location: '',
+    description: '',
     sku: ''
   });
 
@@ -1895,6 +2040,7 @@ export default function App() {
     fetchSavings();
     fetchSavingsAccounts();
     fetchMcpKeys();
+    fetchNextcloudConfig();
   }, [isSignedIn, isLoaded, isStandalone, userId]);
 
   const isSampleRecord = (item) => Boolean(item && (item.is_sample === true || item.notes === 'Sample demonstration record'));
@@ -1976,6 +2122,240 @@ export default function App() {
     } catch (err) {
       console.error("Failed to revoke MCP key:", err);
     }
+  };
+
+  // --- Nextcloud WebDAV Integration Handlers ---
+  const fetchNextcloudConfig = async () => {
+    if (isStandalone) return;
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const res = await axios.get(`${baseUrl}/api/nextcloud/config`, authConfig);
+      if (res.data) {
+        setNextcloudConfig(res.data);
+        setNextcloudForm(prev => ({
+          url: res.data.url || prev.url || '',
+          username: res.data.username || prev.username || '',
+          token: '',
+          receipts_folder: res.data.receipts_folder || '/BudgetStar/Receipts'
+        }));
+      }
+    } catch (err) {
+      console.warn("Could not fetch Nextcloud config:", err);
+    }
+  };
+
+  const handleSaveNextcloudConfig = async () => {
+    if (!nextcloudForm.url.trim() || !nextcloudForm.username.trim()) {
+      setNcTestResult({ ok: false, message: 'Server URL and username are required.' });
+      return;
+    }
+    if (!nextcloudConfig.has_token && !nextcloudForm.token.trim()) {
+      setNcTestResult({ ok: false, message: 'Enter a Nextcloud App Password before saving.' });
+      return;
+    }
+    setNcSaving(true);
+    setNcTestResult(null);
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const res = await axios.put(`${baseUrl}/api/nextcloud/config`, {
+        url: nextcloudForm.url.trim(),
+        username: nextcloudForm.username.trim(),
+        token: nextcloudForm.token.trim() || null,
+        receipts_folder: nextcloudForm.receipts_folder.trim() || '/BudgetStar/Receipts'
+      }, authConfig);
+      if (res.data) {
+        setNextcloudConfig(res.data);
+        setNextcloudForm(prev => ({
+          ...prev,
+          url: res.data.url || prev.url,
+          username: res.data.username || prev.username,
+          receipts_folder: res.data.receipts_folder || '/BudgetStar/Receipts',
+          token: ''
+        }));
+        setNcTestResult({ ok: true, message: 'Nextcloud settings saved (App Password encrypted at rest).' });
+      }
+    } catch (err) {
+      setNcTestResult({ ok: false, message: err.response?.data?.detail || err.message });
+    } finally {
+      setNcSaving(false);
+    }
+  };
+
+  const handleTestNextcloudConnection = async () => {
+    setNcTesting(true);
+    setNcTestResult(null);
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const res = await axios.post(`${baseUrl}/api/nextcloud/test`, {
+        url: nextcloudForm.url.trim() || null,
+        username: nextcloudForm.username.trim() || null,
+        token: nextcloudForm.token.trim() || null,
+        receipts_folder: nextcloudForm.receipts_folder.trim() || '/BudgetStar/Receipts',
+        create_folder: true
+      }, authConfig);
+      setNcTestResult({
+        ok: true,
+        message: res.data?.message || 'Connected to Nextcloud successfully!'
+      });
+    } catch (err) {
+      setNcTestResult({
+        ok: false,
+        message: err.response?.data?.detail || err.message
+      });
+    } finally {
+      setNcTesting(false);
+    }
+  };
+
+  const handleDisconnectNextcloud = async () => {
+    if (!confirm('Disconnect Nextcloud and remove your saved server URL, username, and encrypted App Password? (Your files in Nextcloud will not be deleted.)')) return;
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const res = await axios.delete(`${baseUrl}/api/nextcloud/config`, authConfig);
+      setNextcloudConfig(res.data || { configured: false, url: '', username: '', receipts_folder: '/BudgetStar/Receipts', has_token: false });
+      setNextcloudForm({ url: '', username: '', token: '', receipts_folder: '/BudgetStar/Receipts' });
+      setNcTestResult({ ok: true, message: 'Nextcloud disconnected.' });
+      setNcBackupResult(null);
+    } catch (err) {
+      setNcTestResult({ ok: false, message: err.response?.data?.detail || err.message });
+    }
+  };
+
+  const handleBackupToNextcloud = async () => {
+    setNcBackingUp(true);
+    setNcBackupResult(null);
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const res = await axios.post(`${baseUrl}/api/nextcloud/backup`, {}, authConfig);
+      const counts = res.data?.counts || {};
+      setNcBackupResult({
+        ok: true,
+        message: `Saved ${res.data?.name} (${counts.transactions || 0} transactions, ${counts.products || 0} inventory/tools) to ${res.data?.path}`,
+        url: res.data?.url || null,
+        path: res.data?.path || null
+      });
+    } catch (err) {
+      setNcBackupResult({ ok: false, message: err.response?.data?.detail || err.message });
+    } finally {
+      setNcBackingUp(false);
+    }
+  };
+
+  const loadNextcloudFolder = async (folderPath) => {
+    setNcBrowserLoading(true);
+    setNcBrowserError(null);
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const q = folderPath ? `?path=${encodeURIComponent(folderPath)}` : '';
+      const res = await axios.get(`${baseUrl}/api/nextcloud/files${q}`, authConfig);
+      setNcBrowserPath(res.data?.path || folderPath || '/');
+      setNcBrowserParent(res.data?.parent ?? null);
+      setNcBrowserItems(Array.isArray(res.data?.items) ? res.data.items : []);
+    } catch (err) {
+      setNcBrowserError(err.response?.data?.detail || err.message);
+      setNcBrowserItems([]);
+    } finally {
+      setNcBrowserLoading(false);
+    }
+  };
+
+  const openNextcloudBrowser = (mode = 'browse', startPath = null) => {
+    setNcBrowserMode(mode);
+    setNcBrowserOpen(true);
+    loadNextcloudFolder(startPath || nextcloudConfig.receipts_folder || '/BudgetStar/Receipts');
+  };
+
+  const handleNextcloudFileUpload = async (file, targetFolder = null, prefix = '', onUploaded = null) => {
+    if (!file) return;
+    setNcUploading(true);
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const fd = new FormData();
+      fd.append('file', file);
+      if (targetFolder) fd.append('folder', targetFolder);
+      if (prefix) fd.append('prefix', prefix);
+      const res = await axios.post(`${baseUrl}/api/nextcloud/upload`, fd, {
+        ...authConfig,
+        headers: {
+          ...(authConfig.headers || {}),
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      if (res.data && onUploaded) {
+        onUploaded(res.data);
+      }
+      return res.data;
+    } catch (err) {
+      alert('Nextcloud upload failed: ' + (err.response?.data?.detail || err.message));
+      return null;
+    } finally {
+      setNcUploading(false);
+    }
+  };
+
+  const closeNextcloudPreview = () => {
+    if (ncPreviewFile?.blobUrl) {
+      try { URL.revokeObjectURL(ncPreviewFile.blobUrl); } catch (e) {}
+    }
+    setNcPreviewOpen(false);
+    setNcPreviewFile(null);
+    setNcPreviewError(null);
+  };
+
+  const openNextcloudPreview = async (filePath, fileUrl = null, fileName = null) => {
+    if (ncPreviewFile?.blobUrl) {
+      try { URL.revokeObjectURL(ncPreviewFile.blobUrl); } catch (e) {}
+    }
+    const cleanName = fileName || (filePath ? filePath.split('/').pop() : 'Receipt');
+    setNcPreviewOpen(true);
+    setNcPreviewLoading(true);
+    setNcPreviewError(null);
+    setNcPreviewFile({ path: filePath, name: cleanName, url: fileUrl, contentType: '', blobUrl: null });
+    try {
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+      const authConfig = await getAuthConfig();
+      const res = await axios.get(`${baseUrl}/api/nextcloud/preview?path=${encodeURIComponent(filePath)}`, {
+        ...authConfig,
+        responseType: 'blob'
+      });
+      const contentType = res.headers?.['content-type'] || res.data?.type || 'application/octet-stream';
+      const blobUrl = URL.createObjectURL(res.data);
+      setNcPreviewFile({
+        path: filePath,
+        name: cleanName,
+        url: fileUrl,
+        contentType,
+        blobUrl
+      });
+    } catch (err) {
+      let detail = err.message;
+      if (err.response?.data instanceof Blob) {
+        try {
+          const txt = await err.response.data.text();
+          const parsed = JSON.parse(txt);
+          if (parsed?.detail) detail = parsed.detail;
+        } catch (e) {}
+      } else if (err.response?.data?.detail) {
+        detail = err.response.data.detail;
+      }
+      setNcPreviewError(detail);
+    } finally {
+      setNcPreviewLoading(false);
+    }
+  };
+
+  const formatFileSize = (bytes) => {
+    const b = Number(bytes || 0);
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
   };
 
   const fetchTransactions = async () => {
@@ -2245,7 +2625,7 @@ export default function App() {
   const getBlankToolForm = () => ({
     sku: '',
     name: '',
-    category: 'Hand Tools',
+    category: '',
     cost_price: '',
     stock_quantity: 1,
     source_location: '',
@@ -2299,7 +2679,7 @@ export default function App() {
         is_stock_item: false,
         sku: (toolForm.sku || '').trim() || null,
         name: toolForm.name.trim(),
-        category: (toolForm.category || '').trim() || 'Hand Tools',
+        category: (toolForm.category || '').trim(),
         cost_price: parseFloat(toolForm.cost_price) || 0,
         selling_price: 0,
         stock_quantity: Math.max(0, parseInt(toolForm.stock_quantity, 10) || 0),
@@ -2382,6 +2762,63 @@ export default function App() {
       alert("Failed to create product: " + (error.response?.data?.detail || error.message));
     } finally {
       setQuickProductSaving(false);
+    }
+  };
+
+  const handleQuickCreateTool = async () => {
+    if (quickToolSaving || !quickToolForm.name?.trim()) return null;
+    setQuickToolSaving(true);
+    try {
+      const qty = Math.max(1, parseInt(quickToolForm.stock_quantity, 10) || 1);
+      const costVal = parseFloat(quickToolForm.cost_price) || 0;
+      const payload = {
+        item_type: 'tool',
+        is_stock_item: false,
+        sku: (quickToolForm.sku || '').trim() || null,
+        name: quickToolForm.name.trim(),
+        category: (quickToolForm.category || '').trim(),
+        cost_price: costVal,
+        selling_price: 0,
+        stock_quantity: qty,
+        reorder_threshold: 0,
+        tested_status: 'Working',
+        source_location: (quickToolForm.source_location || '').trim() || null,
+        listing_channel: null,
+        description: (quickToolForm.description || '').trim() || null,
+        is_active: true
+      };
+      const res = await performSave('products', 'budgetstar_products', payload, null, false);
+      const created = isStandalone ? res?.data?.[0] : res?.data;
+      await fetchProducts();
+      if (created?.id) {
+        const autoAmt = (form.amount === '' || form.amount === null || Number(form.amount) <= 0) && costVal > 0
+          ? Number((costVal * qty).toFixed(2))
+          : form.amount;
+        setForm(prev => ({
+          ...prev,
+          inventory_item_id: created.id,
+          inventory_quantity: qty,
+          amount: autoAmt,
+          description: prev.description?.trim() ? prev.description : created.name
+        }));
+      }
+      setQuickToolForm({
+        name: '',
+        category: '',
+        cost_price: '',
+        stock_quantity: 1,
+        source_location: '',
+        description: '',
+        sku: ''
+      });
+      setQuickToolOpen(false);
+      return created || null;
+    } catch (error) {
+      console.error("Error quick-creating tool:", error);
+      alert("Failed to create tool: " + (error.response?.data?.detail || error.message));
+      return null;
+    } finally {
+      setQuickToolSaving(false);
     }
   };
 
@@ -2525,8 +2962,8 @@ export default function App() {
       amount: '',
       necessity: (settings.appMode === 'business') ? 3 : getDefaultNecessityForCategory('Groceries', settings.categoryNecessityDefaults),
       method: isBusinessMode
-        ? ((settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || 'Company Cash')
-        : ((settings.paymentMethods && settings.paymentMethods[0]) || 'Cash'),
+        ? ((settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || '')
+        : ((settings.paymentMethods && settings.paymentMethods[0]) || ''),
       category: isBusinessMode ? 'Parts & Materials' : 'Groceries',
       user: selectedUser !== 'All' ? selectedUser : (settings.users[0]?.name || 'User 1'),
       tag: '',
@@ -2551,6 +2988,8 @@ export default function App() {
     setIsSplitMode(false);
     setEditingSplitGroupId(null);
     setSplitItems([]);
+    setQuickProductOpen(false);
+    setQuickToolOpen(false);
   };
 
   const handleEditSplitGroup = (groupId) => {
@@ -2577,7 +3016,7 @@ export default function App() {
       description: sharedBase,
       amount: totalAmt,
       necessity: first.necessity || 3,
-      method: first.method || (isBusinessMode ? 'Company Cash' : 'Cash'),
+      method: first.method || '',
       category: first.category || (isBusinessMode ? 'Parts & Materials' : 'Groceries'),
       user: first.user || settings.users[0]?.name || 'User 1',
       tag: first.tag || '',
@@ -2708,8 +3147,8 @@ export default function App() {
             description: rowDesc,
             amount: amt,
             necessity: isBusinessMode ? 3 : parseInt(row.necessity || getDefaultNecessityForCategory(row.category, settings.categoryNecessityDefaults) || 3, 10),
-            method: form.method || (isBusinessMode ? 'Company Cash' : 'Cash'),
-            category: row.category || (isBusinessMode ? 'Operating Expenses' : 'Other'),
+            method: form.method || '',
+            category: row.category || (isBusinessMode ? 'Operations' : 'Other'),
             user: form.user || settings.users[0]?.name || 'User 1',
             tag: form.tag || null,
             notes: form.notes || null,
@@ -2725,8 +3164,8 @@ export default function App() {
             // Only attach miles to the first line so business mileage is never multiplied across split items
             miles: isBusinessMode && idx === 0 ? (parseFloat(form.miles) || 0.0) : 0.0,
             location: isBusinessMode ? (form.location || null) : null,
-            nextcloud_file_url: isBusinessMode ? (form.nextcloud_file_url || null) : null,
-            nextcloud_file_path: isBusinessMode ? (form.nextcloud_file_path || null) : null,
+            nextcloud_file_url: form.nextcloud_file_url || null,
+            nextcloud_file_path: form.nextcloud_file_path || null,
             pool_allocations: rowPoolAlloc,
             inventory_item_id: null,
             inventory_quantity: 0,
@@ -2791,10 +3230,42 @@ export default function App() {
     }
     setIsSubmitting(true);
     try {
-      const linkedProdId = form.inventory_item_id ? parseInt(form.inventory_item_id) : null;
-      const linkedProd = linkedProdId ? products.find(p => Number(p.id) === linkedProdId) : null;
-      const invQty = linkedProdId ? (parseInt(form.inventory_quantity) || 1) : 0;
       const txType = isBusinessMode ? (form.transaction_type || 'expense') : (form.category === 'Income' ? 'sale' : 'expense');
+      let linkedProdId = form.inventory_item_id ? parseInt(form.inventory_item_id) : null;
+      let linkedProd = linkedProdId ? products.find(p => Number(p.id) === linkedProdId) : null;
+      let invQty = linkedProdId ? (parseInt(form.inventory_quantity) || 1) : 0;
+
+      // Auto-create & link a new Workshop Tool if the quick-create panel is filled out on a Business Expense
+      if (isBusinessMode && txType === 'expense' && !linkedProdId && quickToolOpen && quickToolForm.name?.trim()) {
+        const toolQty = Math.max(1, parseInt(quickToolForm.stock_quantity, 10) || 1);
+        const toolCost = quickToolForm.cost_price !== '' && quickToolForm.cost_price !== null
+          ? (parseFloat(quickToolForm.cost_price) || 0)
+          : (parseFloat(form.amount) || 0);
+        const toolPayload = {
+          item_type: 'tool',
+          is_stock_item: false,
+          sku: (quickToolForm.sku || '').trim() || null,
+          name: quickToolForm.name.trim(),
+          category: (quickToolForm.category || '').trim(),
+          cost_price: toolCost,
+          selling_price: 0,
+          stock_quantity: toolQty,
+          reorder_threshold: 0,
+          tested_status: 'Working',
+          source_location: (quickToolForm.source_location || '').trim() || null,
+          listing_channel: null,
+          description: (quickToolForm.description || '').trim() || null,
+          is_active: true
+        };
+        const toolRes = await performSave('products', 'budgetstar_products', toolPayload, null, false);
+        const createdTool = isStandalone ? toolRes?.data?.[0] : toolRes?.data;
+        if (createdTool?.id) {
+          linkedProdId = createdTool.id;
+          linkedProd = createdTool;
+          invQty = toolQty;
+        }
+        setQuickToolOpen(false);
+      }
 
       // Validate local stock before submitting sale
       if (isBusinessMode && txType === 'sale' && linkedProd && !editingId) {
@@ -2854,7 +3325,7 @@ export default function App() {
         description: cleanDescription,
         amount: parseFloat(form.amount),
         necessity: isBusinessMode ? 3 : parseInt(form.necessity || 3),
-        method: form.method || (txType === 'transfer' ? 'Internal' : (isBusinessMode ? 'Company Cash' : 'Cash')),
+        method: form.method || (txType === 'transfer' ? 'Internal' : ''),
         category: txType === 'transfer' ? (form.category || 'Internal Transfer') : form.category,
         user: form.user || settings.users[0]?.name || 'User 1',
         tag: form.tag || null,
@@ -2874,8 +3345,8 @@ export default function App() {
         department: isBusinessMode ? (txType === 'sale' ? (form.department || 'Auto-Allocated') : (form.department || form.category || null)) : null,
         miles: isBusinessMode ? (parseFloat(form.miles) || 0.0) : 0.0,
         location: isBusinessMode ? (form.location || null) : null,
-        nextcloud_file_url: isBusinessMode ? (form.nextcloud_file_url || null) : null,
-        nextcloud_file_path: isBusinessMode ? (form.nextcloud_file_path || null) : null,
+        nextcloud_file_url: form.nextcloud_file_url || null,
+        nextcloud_file_path: form.nextcloud_file_path || null,
         pool_allocations: poolAllocationsJson,
         inventory_item_id: isBusinessMode ? linkedProdId : null,
         inventory_quantity: isBusinessMode ? invQty : 0,
@@ -3068,8 +3539,8 @@ export default function App() {
         for (const { rec, dueDates, startStr } of pendingWork) {
           const scope = (rec.ledger_scope || 'personal').toLowerCase().trim();
           const fallbackMethod = scope === 'business'
-            ? ((settings.businessPaymentMethods && settings.businessPaymentMethods[0]) || 'Company Cash')
-            : ((settings.paymentMethods && settings.paymentMethods[0]) || 'Cash');
+            ? ((settings.businessPaymentMethods && settings.businessPaymentMethods[0]) || '')
+            : ((settings.paymentMethods && settings.paymentMethods[0]) || '');
           const payMethod = rec.method || fallbackMethod;
 
           let latestLogged = rec.last_logged_date || '';
@@ -3155,8 +3626,8 @@ export default function App() {
     try {
       const todayStr = formatLocalDate(new Date());
       const defaultMethod = isBusinessMode
-        ? ((settings.businessPaymentMethods && settings.businessPaymentMethods[0]) || 'Company Cash')
-        : ((settings.paymentMethods && settings.paymentMethods[0]) || 'Cash');
+        ? ((settings.businessPaymentMethods && settings.businessPaymentMethods[0]) || '')
+        : ((settings.paymentMethods && settings.paymentMethods[0]) || '');
       const payload = {
         name: recurringForm.name.trim(),
         amount: parseFloat(recurringForm.amount),
@@ -3200,8 +3671,8 @@ export default function App() {
       const todayStr = formatLocalDate(new Date());
       const scope = (r.ledger_scope || ledgerScope).toLowerCase().trim();
       const defaultMethod = scope === 'business'
-        ? ((settings.businessPaymentMethods && settings.businessPaymentMethods[0]) || 'Company Cash')
-        : ((settings.paymentMethods && settings.paymentMethods[0]) || 'Cash');
+        ? ((settings.businessPaymentMethods && settings.businessPaymentMethods[0]) || '')
+        : ((settings.paymentMethods && settings.paymentMethods[0]) || '');
       const txPayload = {
         date: todayStr,
         description: r.name,
@@ -3546,7 +4017,7 @@ export default function App() {
               from_party: getVal(['fromparty'], -1, '') || null,
               customer: getVal(['customer'], -1, '') || null,
               invoice_ref: getVal(['invoiceref'], -1, '') || null,
-              method: getVal(['method', 'paymentmethod', 'account'], 4, settings.paymentMethods?.[0] || 'Cash'),
+              method: getVal(['method', 'paymentmethod', 'account'], 4, settings.paymentMethods?.[0] || ''),
               user: getVal(['user', 'member'], 5, settings.users?.[0]?.name || 'User 1'),
               necessity: parseInt(getVal(['necessity', 'rating'], 6, ''), 10) || getDefaultNecessityForCategory(categoryVal, settings.categoryNecessityDefaults),
               notes: getVal(['notes', 'note'], 7, '') || null,
@@ -4579,8 +5050,8 @@ export default function App() {
 
   const allMethods = useMemo(() => {
     const defaultList = isBusinessMode 
-      ? (settings.businessPaymentMethods || ['Company Cash', 'Employee Reimbursement', 'Internal'])
-      : (settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods);
+      ? (settings.businessPaymentMethods || [])
+      : (settings.paymentMethods || []);
     const set = new Set([...defaultList, ...scopedTransactions.map(t => t.method)].filter(Boolean));
     return Array.from(set);
   }, [isBusinessMode, settings.businessPaymentMethods, settings.paymentMethods, scopedTransactions]);
@@ -4650,6 +5121,16 @@ export default function App() {
     forSaleProductsList.forEach(p => { m[String(p.id)] = p; });
     return m;
   }, [forSaleProductsList]);
+
+  const toolItemsList = useMemo(() => (
+    products.filter(p => p.is_active !== false && (p.item_type || 'inventory') === 'tool')
+  ), [products]);
+
+  const toolItemsMap = useMemo(() => {
+    const m = {};
+    toolItemsList.forEach(p => { m[String(p.id)] = p; });
+    return m;
+  }, [toolItemsList]);
 
   const allBusinessLocations = useMemo(() => {
     const base = Array.isArray(settings.businessLocations) ? settings.businessLocations : DEFAULT_SETTINGS_OBJ.businessLocations;
@@ -5643,6 +6124,23 @@ export default function App() {
                             updates.inventory_quantity = 0;
                             setQuickProductOpen(false);
                           }
+                          if (nextType !== 'expense') {
+                            setQuickToolOpen(false);
+                          }
+                          if (nextType === 'expense' && form.inventory_item_id) {
+                            const prevLinked = products.find(p => Number(p.id) === Number(form.inventory_item_id));
+                            if (prevLinked && (prevLinked.item_type || 'inventory') !== 'tool') {
+                              updates.inventory_item_id = null;
+                              updates.inventory_quantity = 0;
+                            }
+                          }
+                          if ((nextType === 'sale' || nextType === 'restock') && form.inventory_item_id) {
+                            const prevLinked = products.find(p => Number(p.id) === Number(form.inventory_item_id));
+                            if (prevLinked && (prevLinked.item_type || 'inventory') === 'tool') {
+                              updates.inventory_item_id = null;
+                              updates.inventory_quantity = 0;
+                            }
+                          }
                           if (nextType !== 'expense' && nextType !== 'sale' && isSplitMode) {
                             setIsSplitMode(false);
                           }
@@ -5658,7 +6156,7 @@ export default function App() {
                               if (fallbackTo) updates.department = fallbackTo.name;
                             }
                           } else if (form.method === 'Internal') {
-                            updates.method = (settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || 'Company Cash';
+                            updates.method = (settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || '';
                           }
                           if (nextType === 'sale') {
                             updates.category = 'Sales Revenue';
@@ -5680,7 +6178,7 @@ export default function App() {
                               updates.department = (settings.budgetPools || DEFAULT_BUDGET_POOLS)[0]?.name || 'Marketing & Ads';
                             }
                             if (form.category === 'Sales Revenue' || form.category === 'Pay Employee') {
-                              updates.category = 'Operating Expenses';
+                              updates.category = 'Operations';
                             }
                           }
                           setForm({ ...form, ...updates });
@@ -5746,6 +6244,63 @@ export default function App() {
                         />
                       )}
                     </Grid.Col>
+                    )}
+                    {nextcloudConfig.configured && (
+                      <Grid.Col span={12}>
+                        <Group align="flex-end" gap="xs" wrap="nowrap">
+                          <TextInput
+                            style={{ flex: 1 }}
+                            size="sm"
+                            label="Nextcloud Receipt (Optional)"
+                            placeholder="Upload receipt or browse Nextcloud"
+                            value={form.nextcloud_file_path || form.nextcloud_file_url || ''}
+                            rightSection={(form.nextcloud_file_path || form.nextcloud_file_url) ? (
+                              <CloseButton
+                                size="xs"
+                                onClick={() => setForm({ ...form, nextcloud_file_url: '', nextcloud_file_path: '' })}
+                                aria-label="Clear receipt"
+                              />
+                            ) : null}
+                            onChange={e => {
+                              const v = e.target.value;
+                              if (v.startsWith('http')) {
+                                setForm({ ...form, nextcloud_file_url: v, nextcloud_file_path: '' });
+                              } else {
+                                setForm({ ...form, nextcloud_file_path: v, nextcloud_file_url: '' });
+                              }
+                            }}
+                          />
+                          <Button
+                            size="sm"
+                            variant="light"
+                            color="cyan"
+                            loading={ncUploading}
+                            leftSection={<IconCloudUpload size="0.9rem" />}
+                            onClick={() => ncTxUploadInputRef.current?.click()}
+                          >
+                            Upload
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="default"
+                            leftSection={<IconFolder size="0.9rem" />}
+                            onClick={() => openNextcloudBrowser('select_tx')}
+                          >
+                            Browse
+                          </Button>
+                          {form.nextcloud_file_path && (
+                            <ActionIcon
+                              size="lg"
+                              variant="subtle"
+                              color="teal"
+                              onClick={() => openNextcloudPreview(form.nextcloud_file_path, form.nextcloud_file_url)}
+                              title="Preview attached receipt"
+                            >
+                              <IconEye size="1rem" />
+                            </ActionIcon>
+                          )}
+                        </Group>
+                      </Grid.Col>
                     )}
                   </>
                 )}
@@ -5879,9 +6434,9 @@ export default function App() {
                   <Grid.Col span={{ base: 6, md: 4 }}>
                     <CreatableDropdown
                       label="Payment Method / Account"
-                      placeholder="Select or add payment method"
-                      addPlaceholder={isBusinessMode ? "e.g. Company Credit Card, Business Checking" : "e.g. Credit Card, Debit Card"}
-                      value={form.method || (isBusinessMode ? 'Company Cash' : 'Cash')}
+                      placeholder="Type or click + to add payment method"
+                      addPlaceholder={isBusinessMode ? "e.g. Company Credit Card, Business Checking" : "e.g. Credit Card, Debit Card, Cash"}
+                      value={form.method || ''}
                       options={allMethods}
                       onChange={val => setForm({...form, method: val})}
                       onAddOption={val => handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val)}
@@ -5960,28 +6515,270 @@ export default function App() {
                           />
                         </Grid.Col>
                         <Grid.Col span={{ base: 12, md: 6 }}>
-                          <TextInput
-                            label="Nextcloud Receipt / Invoice (URL or File Name)"
-                            placeholder="e.g. https://nextcloud.serpilas.com/f/... or Receipt.pdf"
-                            value={form.nextcloud_file_url || form.nextcloud_file_path || ''}
-                            onChange={e => {
-                              const v = e.target.value;
-                              if (v.startsWith('http')) {
-                                setForm({ ...form, nextcloud_file_url: v, nextcloud_file_path: '' });
-                              } else {
-                                setForm({ ...form, nextcloud_file_path: v, nextcloud_file_url: '' });
-                              }
-                            }}
-                          />
+                          <Group align="flex-end" gap="xs" wrap="nowrap">
+                            <TextInput
+                              style={{ flex: 1 }}
+                              label="Nextcloud Receipt / Invoice"
+                              placeholder={nextcloudConfig.configured ? 'Upload, browse Nextcloud, or paste link' : 'e.g. https://nextcloud.serpilas.com/f/... or Receipt.pdf'}
+                              value={form.nextcloud_file_path || form.nextcloud_file_url || ''}
+                              rightSection={(form.nextcloud_file_path || form.nextcloud_file_url) ? (
+                                <CloseButton
+                                  size="xs"
+                                  onClick={() => setForm({ ...form, nextcloud_file_url: '', nextcloud_file_path: '' })}
+                                  aria-label="Clear receipt"
+                                />
+                              ) : null}
+                              onChange={e => {
+                                const v = e.target.value;
+                                if (v.startsWith('http')) {
+                                  setForm({ ...form, nextcloud_file_url: v, nextcloud_file_path: '' });
+                                } else {
+                                  setForm({ ...form, nextcloud_file_path: v, nextcloud_file_url: '' });
+                                }
+                              }}
+                            />
+                            {nextcloudConfig.configured && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="light"
+                                  color="cyan"
+                                  loading={ncUploading}
+                                  leftSection={<IconCloudUpload size="0.9rem" />}
+                                  onClick={() => ncTxUploadInputRef.current?.click()}
+                                  title="Upload receipt image or PDF directly to Nextcloud"
+                                >
+                                  Upload
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="default"
+                                  leftSection={<IconFolder size="0.9rem" />}
+                                  onClick={() => openNextcloudBrowser('select_tx')}
+                                  title="Pick an existing file from Nextcloud"
+                                >
+                                  Browse
+                                </Button>
+                                {form.nextcloud_file_path && (
+                                  <ActionIcon
+                                    size="lg"
+                                    variant="subtle"
+                                    color="teal"
+                                    onClick={() => openNextcloudPreview(form.nextcloud_file_path, form.nextcloud_file_url)}
+                                    title="Preview attached receipt"
+                                  >
+                                    <IconEye size="1rem" />
+                                  </ActionIcon>
+                                )}
+                              </>
+                            )}
+                          </Group>
+                          {!nextcloudConfig.configured && (
+                            <Text size="xs" c="dimmed" mt={3}>
+                              Want 1-click uploads? Configure Nextcloud in{' '}
+                              <Text
+                                span
+                                c="cyan.4"
+                                style={{ cursor: 'pointer', textDecoration: 'underline' }}
+                                onClick={() => {
+                                  setOpenSettingsSections(prev => prev.includes('data-backups') ? prev : [...prev, 'data-backups']);
+                                  setView('settings');
+                                }}
+                              >
+                                Settings → Data, Import &amp; Backups
+                              </Text>.
+                            </Text>
+                          )}
                         </Grid.Col>
                       </>
+                    )}
+                    {!isSplitMode && form.transaction_type === 'expense' && (
+                      <Grid.Col span={{ base: 12, md: 6 }}>
+                        <Group align="flex-end" gap="xs" wrap="nowrap">
+                          <Select
+                            style={{ flex: 1 }}
+                            label="Link to Workshop Tool (Optional)"
+                            placeholder="Optional — link existing tool or create new"
+                            clearable
+                            searchable
+                            data={toolItemsList.map(t => ({
+                              value: String(t.id),
+                              label: `${settings.skuEnabled && t.sku ? `[${t.sku}] ` : ''}${t.name}`
+                            }))}
+                            renderOption={({ option, checked }) => {
+                              const tl = toolItemsMap[option.value];
+                              if (!tl) return option.label;
+                              return (
+                                <Group justify="space-between" align="center" gap="xs" wrap="nowrap" style={{ width: '100%' }}>
+                                  <Box style={{ minWidth: 0, flex: 1 }}>
+                                    <Group gap={6} wrap="nowrap">
+                                      <IconTool size="0.8rem" style={{ color: 'var(--mantine-color-teal-4)', flexShrink: 0 }} />
+                                      <Text size="sm" fw={checked ? 600 : 500} truncate>{tl.name}</Text>
+                                    </Group>
+                                    <Text size="xs" c="dimmed" truncate>
+                                      {[
+                                        tl.category || null,
+                                        tl.source_location || null,
+                                        Number(tl.cost_price || 0) > 0 ? `$${Number(tl.cost_price).toFixed(2)}` : null
+                                      ].filter(Boolean).join(' · ') || 'Workshop Tool'}
+                                    </Text>
+                                  </Box>
+                                  <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
+                                    <Badge size="xs" variant="light" color="teal">
+                                      {Number(tl.stock_quantity || 0)} owned
+                                    </Badge>
+                                    {checked && <IconCheck size="0.85rem" style={{ color: 'var(--app-accent)' }} />}
+                                  </Group>
+                                </Group>
+                              );
+                            }}
+                            value={form.inventory_item_id && toolItemsMap[String(form.inventory_item_id)] ? String(form.inventory_item_id) : null}
+                            onChange={val => {
+                              const toolId = val ? Number(val) : null;
+                              const tl = toolId ? toolItemsMap[String(toolId)] : null;
+                              setForm({
+                                ...form,
+                                inventory_item_id: toolId,
+                                inventory_quantity: toolId ? 1 : 0,
+                                description: form.description || (tl ? tl.name : '')
+                              });
+                              if (toolId) setQuickToolOpen(false);
+                            }}
+                          />
+                          <Button
+                            variant={quickToolOpen ? 'filled' : 'light'}
+                            color="teal"
+                            size="sm"
+                            leftSection={<IconTool size="0.9rem" />}
+                            onClick={() => {
+                              if (!quickToolOpen) {
+                                setQuickToolForm({
+                                  name: form.description || '',
+                                  category: '',
+                                  cost_price: parseFloat(form.amount) > 0 ? parseFloat(form.amount) : '',
+                                  stock_quantity: 1,
+                                  source_location: '',
+                                  description: '',
+                                  sku: ''
+                                });
+                              }
+                              setQuickToolOpen(o => !o);
+                            }}
+                          >
+                            New Tool
+                          </Button>
+                        </Group>
+                      </Grid.Col>
+                    )}
+                    {!isSplitMode && form.transaction_type === 'expense' && quickToolOpen && (
+                      <Grid.Col span={12}>
+                        <Paper p="sm" withBorder style={{ backgroundColor: 'rgba(20, 184, 166, 0.05)', borderColor: 'var(--mantine-color-teal-8)' }}>
+                          <Group justify="space-between" align="center" mb="xs">
+                            <Group gap={6}>
+                              <IconTool size="0.9rem" style={{ color: 'var(--mantine-color-teal-4)' }} />
+                              <Text size="xs" fw={700} c="teal.4" style={{ letterSpacing: '0.04em' }}>
+                                QUICK-CREATE &amp; AUTO-LINK WORKSHOP TOOL
+                              </Text>
+                            </Group>
+                            <ActionIcon size="xs" variant="subtle" color="gray" onClick={() => setQuickToolOpen(false)}>
+                              <IconX size="0.85rem" />
+                            </ActionIcon>
+                          </Group>
+                          <Grid gutter="xs">
+                            <Grid.Col span={{ base: 12, sm: 5 }}>
+                              <TextInput
+                                size="xs"
+                                label="Tool Name"
+                                placeholder="e.g. Universal Laptop Charger, Fluke Multimeter"
+                                required
+                                value={quickToolForm.name}
+                                onChange={e => setQuickToolForm({ ...quickToolForm, name: e.target.value })}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 6, sm: 3 }}>
+                              <CreatableDropdown
+                                size="xs"
+                                label="Category"
+                                placeholder="Type or + to add"
+                                value={quickToolForm.category}
+                                options={allToolCategories}
+                                onChange={val => setQuickToolForm({ ...quickToolForm, category: val || '' })}
+                                onAddOption={val => handleAddSettingOption('toolCategories', val)}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 6, sm: 2 }}>
+                              <NumberInput
+                                size="xs"
+                                label="Purchase Cost"
+                                prefix="$"
+                                decimalScale={2}
+                                min={0}
+                                value={quickToolForm.cost_price}
+                                onChange={val => setQuickToolForm({ ...quickToolForm, cost_price: val })}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 6, sm: 2 }}>
+                              <NumberInput
+                                size="xs"
+                                label="Qty Owned"
+                                min={1}
+                                value={quickToolForm.stock_quantity}
+                                onChange={val => setQuickToolForm({ ...quickToolForm, stock_quantity: val })}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 6, sm: 3 }}>
+                              <CreatableDropdown
+                                size="xs"
+                                label="Location"
+                                placeholder="Type or + to add"
+                                value={quickToolForm.source_location || ''}
+                                options={allToolLocations}
+                                onChange={val => setQuickToolForm({ ...quickToolForm, source_location: val })}
+                                onAddOption={val => handleAddSettingOption('toolLocations', val)}
+                              />
+                            </Grid.Col>
+                            {settings.skuEnabled && (
+                              <Grid.Col span={{ base: 6, sm: 2 }}>
+                                <TextInput
+                                  size="xs"
+                                  label="Asset Tag"
+                                  placeholder="Optional"
+                                  value={quickToolForm.sku}
+                                  onChange={e => setQuickToolForm({ ...quickToolForm, sku: e.target.value })}
+                                />
+                              </Grid.Col>
+                            )}
+                            <Grid.Col span={{ base: 12, sm: settings.skuEnabled ? 4 : 6 }}>
+                              <TextInput
+                                size="xs"
+                                label="Notes / Specs (optional)"
+                                placeholder="e.g. 90W multi-tip adapter, warranty"
+                                value={quickToolForm.description}
+                                onChange={e => setQuickToolForm({ ...quickToolForm, description: e.target.value })}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 12, sm: 3 }} style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end' }}>
+                              <Button
+                                size="xs"
+                                color="teal"
+                                loading={quickToolSaving}
+                                disabled={!quickToolForm.name?.trim()}
+                                onClick={handleQuickCreateTool}
+                                fullWidth
+                              >
+                                Create &amp; Link Tool
+                              </Button>
+                            </Grid.Col>
+                          </Grid>
+                        </Paper>
+                      </Grid.Col>
                     )}
                     {!isSplitMode && (form.transaction_type === 'sale' || form.transaction_type === 'restock') && (
                     <Grid.Col span={{ base: 12, md: 6 }}>
                       <Group align="flex-end" gap="xs" wrap="nowrap">
                         <Select
                           style={{ flex: 1 }}
-                          label="Link to Inventory Product (For Sale / Restock)"
+                          label="Link to Inventory Item (Sale / Restock)"
                           placeholder="Optional — select inventory product"
                           clearable
                           searchable
@@ -6302,6 +7099,63 @@ export default function App() {
                         />
                       </Grid.Col>
                     )}
+                    {nextcloudConfig.configured && (
+                      <Grid.Col span={12}>
+                        <Group align="flex-end" gap="xs" wrap="nowrap">
+                          <TextInput
+                            style={{ flex: 1 }}
+                            size="sm"
+                            label="Nextcloud Receipt (Optional)"
+                            placeholder="Upload receipt or browse Nextcloud"
+                            value={form.nextcloud_file_path || form.nextcloud_file_url || ''}
+                            rightSection={(form.nextcloud_file_path || form.nextcloud_file_url) ? (
+                              <CloseButton
+                                size="xs"
+                                onClick={() => setForm({ ...form, nextcloud_file_url: '', nextcloud_file_path: '' })}
+                                aria-label="Clear receipt"
+                              />
+                            ) : null}
+                            onChange={e => {
+                              const v = e.target.value;
+                              if (v.startsWith('http')) {
+                                setForm({ ...form, nextcloud_file_url: v, nextcloud_file_path: '' });
+                              } else {
+                                setForm({ ...form, nextcloud_file_path: v, nextcloud_file_url: '' });
+                              }
+                            }}
+                          />
+                          <Button
+                            size="sm"
+                            variant="light"
+                            color="cyan"
+                            loading={ncUploading}
+                            leftSection={<IconCloudUpload size="0.9rem" />}
+                            onClick={() => ncTxUploadInputRef.current?.click()}
+                          >
+                            Upload
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="default"
+                            leftSection={<IconFolder size="0.9rem" />}
+                            onClick={() => openNextcloudBrowser('select_tx')}
+                          >
+                            Browse
+                          </Button>
+                          {form.nextcloud_file_path && (
+                            <ActionIcon
+                              size="lg"
+                              variant="subtle"
+                              color="teal"
+                              onClick={() => openNextcloudPreview(form.nextcloud_file_path, form.nextcloud_file_url)}
+                              title="Preview attached receipt"
+                            >
+                              <IconEye size="1rem" />
+                            </ActionIcon>
+                          )}
+                        </Group>
+                      </Grid.Col>
+                    )}
                   </>
                 )}
                 {isSplitMode && (() => {
@@ -6554,139 +7408,370 @@ export default function App() {
           </Collapse>
 
           {/* VIEW: DASHBOARD */}
-          {view === 'dashboard' && (
+          {view === 'dashboard' && (() => {
+            const dashSections = { ...DEFAULT_DASHBOARD_SECTIONS, ...(settings.dashboardSections || {}) };
+            const activeBizCardIds = Array.isArray(settings.businessDashboardCards)
+              ? settings.businessDashboardCards
+              : DEFAULT_BUSINESS_DASHBOARD_CARDS;
+            const activePersonalCardIds = Array.isArray(settings.personalDashboardCards)
+              ? settings.personalDashboardCards
+              : DEFAULT_PERSONAL_DASHBOARD_CARDS;
+            const activeCardIds = isBusinessMode ? activeBizCardIds : activePersonalCardIds;
+            const mdCardCols = activeCardIds.length <= 4
+              ? Math.max(1, activeCardIds.length)
+              : (activeCardIds.length === 5 ? 5 : (activeCardIds.length === 6 ? 6 : 4));
+
+            const monthlyRecurringsTotal = (scopedRecurrings || []).reduce((sum, r) => {
+              const amt = Number(r.amount) || 0;
+              const p = (r.period || 'month').toLowerCase();
+              if (p === 'year' || p === 'annual' || p === 'yearly') return sum + amt / 12;
+              if (p === 'week' || p === 'weekly') return sum + amt * 4.33;
+              return sum + amt;
+            }, 0);
+            const totalSavingsBalance = (savings || []).reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+            const totalAssetsValue = (assets || []).reduce((sum, a) => sum + (Number(a.current_value ?? a.purchase_price) || 0), 0);
+
+            const renderBusinessKpiCard = (cardId) => {
+              const cardStyle = { backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 };
+              switch (cardId) {
+                case 'revenue':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>GROSS REVENUE</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="teal.4" style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">{businessStats.salesCount} sales logged</Text>
+                    </Paper>
+                  );
+                case 'expenses':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>TOTAL EXPENSES</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        COGS: ${businessStats.cogs.toFixed(2)} · Ops: ${businessStats.operatingExpenses.toFixed(2)}
+                        {businessStats.pendingReimbursements > 0 ? ` · Owed to employee: $${businessStats.pendingReimbursements.toFixed(2)}` : ''}
+                      </Text>
+                    </Paper>
+                  );
+                case 'net_cash':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>NET CASH BALANCE</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.netCashBalance >= 0 ? 'green.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
+                        {businessStats.netCashBalance >= 0 ? '+' : ''}${businessStats.netCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">Gross cash on hand (Rev − Exp)</Text>
+                    </Paper>
+                  );
+                case 'available_funds':
+                  return (
+                    <Paper
+                      key={cardId}
+                      p={{ base: 'sm', sm: 'md' }}
+                      withBorder
+                      style={{ ...cardStyle, cursor: 'pointer' }}
+                      onClick={() => setView('savings')}
+                      title="View Business Reserves & Savings"
+                    >
+                      <Group justify="space-between" align="center" wrap="wrap" gap={4}>
+                        <Text size="xs" c="dimmed" fw={700}>AVAILABLE FUNDS</Text>
+                        {businessStats.totalReservesSaved > 0 && (
+                          <Badge size="xs" color="orange" variant="light">-${businessStats.totalReservesSaved.toFixed(0)} IN SAVINGS</Badge>
+                        )}
+                      </Group>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.operatingCash >= 0 ? 'teal.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
+                        {businessStats.operatingCash >= 0 ? '+' : ''}${businessStats.operatingCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        Net cash minus ${businessStats.totalReservesSaved.toFixed(2)} in savings
+                      </Text>
+                    </Paper>
+                  );
+                case 'miles':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>BUSINESS MILES</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="cyan.4" style={{ wordBreak: 'break-word' }}>
+                        {businessStats.totalMiles.toFixed(1)} mi
+                      </Text>
+                      <Text size="xs" c="dimmed">Pickup &amp; delivery travel (IRS deduction)</Text>
+                    </Paper>
+                  );
+                case 'inventory_value':
+                  return (
+                    <Paper
+                      key={cardId}
+                      p={{ base: 'sm', sm: 'md' }}
+                      withBorder
+                      style={{ ...cardStyle, cursor: 'pointer' }}
+                      onClick={() => { setInvTab('inventory'); setView('inventory'); }}
+                    >
+                      <Group justify="space-between" align="center" wrap="wrap" gap={4}>
+                        <Text size="xs" c="dimmed" fw={700}>INVENTORY VALUE</Text>
+                        {businessStats.lowStockCount > 0 && (
+                          <Badge size="xs" color="orange" variant="light">{businessStats.lowStockCount} LOW</Badge>
+                        )}
+                      </Group>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="indigo.4" style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.inventoryCostValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {businessStats.totalUnitsInStock} units ({businessStats.activeProductsCount} products)
+                      </Text>
+                    </Paper>
+                  );
+                case 'inventory_retail': {
+                  const estMargin = businessStats.inventoryRetailValue - businessStats.inventoryCostValue;
+                  return (
+                    <Paper
+                      key={cardId}
+                      p={{ base: 'sm', sm: 'md' }}
+                      withBorder
+                      style={{ ...cardStyle, cursor: 'pointer' }}
+                      onClick={() => { setInvTab('inventory'); setView('inventory'); }}
+                    >
+                      <Text size="xs" c="dimmed" fw={700}>INVENTORY RETAIL</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="violet.4" style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.inventoryRetailValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        Est. profit: ${estMargin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                    </Paper>
+                  );
+                }
+                case 'inventory_count':
+                  return (
+                    <Paper
+                      key={cardId}
+                      p={{ base: 'sm', sm: 'md' }}
+                      withBorder
+                      style={{ ...cardStyle, cursor: 'pointer' }}
+                      onClick={() => { setInvTab('inventory'); setView('inventory'); }}
+                    >
+                      <Group justify="space-between" align="center" wrap="wrap" gap={4}>
+                        <Text size="xs" c="dimmed" fw={700}>INVENTORY COUNT</Text>
+                        {businessStats.lowStockCount > 0 && (
+                          <Badge size="xs" color="orange" variant="light">{businessStats.lowStockCount} LOW</Badge>
+                        )}
+                      </Group>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="blue.4" style={{ wordBreak: 'break-word' }}>
+                        {businessStats.totalUnitsInStock} units
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {businessStats.activeProductsCount} active · {businessStats.soldProductsCount} sold
+                      </Text>
+                    </Paper>
+                  );
+                case 'tools_count':
+                  return (
+                    <Paper
+                      key={cardId}
+                      p={{ base: 'sm', sm: 'md' }}
+                      withBorder
+                      style={{ ...cardStyle, cursor: 'pointer' }}
+                      onClick={() => { setInvTab('tools'); setView('inventory'); }}
+                      title="Open Tools & Equipment"
+                    >
+                      <Text size="xs" c="dimmed" fw={700}>WORKSHOP TOOLS</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="teal.4" style={{ wordBreak: 'break-word' }}>
+                        {businessStats.toolsCount} {businessStats.toolsCount === 1 ? 'tool' : 'tools'}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {businessStats.toolsTotalUnits} units · ${businessStats.toolsCostValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} invested
+                      </Text>
+                    </Paper>
+                  );
+                case 'net_profit':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>NET PROFIT</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.netProfit >= 0 ? 'green.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
+                        {businessStats.netProfit >= 0 ? '+' : ''}${businessStats.netProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {businessStats.revenue > 0 ? `${businessStats.profitMargin.toFixed(1)}% profit margin` : 'No revenue in period'}
+                      </Text>
+                    </Paper>
+                  );
+                case 'reserves':
+                  return (
+                    <Paper
+                      key={cardId}
+                      p={{ base: 'sm', sm: 'md' }}
+                      withBorder
+                      style={{ ...cardStyle, cursor: 'pointer' }}
+                      onClick={() => setView('savings')}
+                    >
+                      <Text size="xs" c="dimmed" fw={700}>BUSINESS RESERVES</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="orange.4" style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.totalReservesSaved.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">{businessStats.savingsRate}% allocated to reserve pools</Text>
+                    </Paper>
+                  );
+                case 'pending_reimb':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>PENDING REIMB.</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.pendingReimbursements > 0 ? 'yellow.4' : 'dimmed'} style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.pendingReimbursements.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">Owed to employees</Text>
+                    </Paper>
+                  );
+                case 'payroll':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>EMPLOYEE PAYOUTS</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="grape.4" style={{ wordBreak: 'break-word' }}>
+                        ${businessStats.payrollSpend.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">Wages &amp; draws in period</Text>
+                    </Paper>
+                  );
+                default:
+                  return null;
+              }
+            };
+
+            const renderPersonalKpiCard = (cardId) => {
+              const cardStyle = { backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 };
+              switch (cardId) {
+                case 'total_spend':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>TOTAL SPEND</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
+                        ${stats.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">total spent for selected time period</Text>
+                    </Paper>
+                  );
+                case 'spent_this_month':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>SPENT THIS MONTH</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
+                        ${stats.spentThisMonth.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">current month to date</Text>
+                    </Paper>
+                  );
+                case 'monthly_pace':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>MONTHLY PACE</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={stats.past3MonthsAvg > 0 ? (stats.pacePercent <= 100 ? "green.4" : "red.4") : "dimmed"} style={{ wordBreak: 'break-word' }}>
+                        {stats.past3MonthsAvg > 0 ? `${stats.pacePercent.toFixed(0)}%` : '—'}
+                      </Text>
+                      <Text size="xs" c="dimmed" title="Comparison against past 3-month variable spending baseline">
+                        {stats.past3MonthsAvg > 0 ? `vs 3-mo pace ($${stats.past3MonthsAvg.toFixed(0)}/mo)` : 'no baseline yet'}
+                      </Text>
+                    </Paper>
+                  );
+                case 'avg_month':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>AVG. / MONTH</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
+                        ${stats.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">monthly avg for selected period</Text>
+                    </Paper>
+                  );
+                case 'daily_pace':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
+                      <Text size="xs" c="dimmed" fw={700}>DAILY PACE LIMIT</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={stats.past3MonthsAvg > 0 ? (stats.maxDailyRemaining >= stats.actualDailyAvg ? "green.4" : "red.4") : "dimmed"} style={{ wordBreak: 'break-word' }}>
+                        {stats.past3MonthsAvg > 0 ? `$${stats.maxDailyRemaining.toFixed(2)}/d` : '—'}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {stats.past3MonthsAvg > 0
+                          ? `Actual: $${stats.actualDailyAvg.toFixed(2)}/day`
+                          : (stats.actualDailyAvg > 0 ? `Actual: $${stats.actualDailyAvg.toFixed(2)}/day` : 'no baseline yet')}
+                      </Text>
+                    </Paper>
+                  );
+                case 'tx_count':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={{ ...cardStyle, cursor: 'pointer' }} onClick={() => setView('log')}>
+                      <Text size="xs" c="dimmed" fw={700}>TRANSACTIONS</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="cyan.4" style={{ wordBreak: 'break-word' }}>
+                        {filteredTransactions.length}
+                      </Text>
+                      <Text size="xs" c="dimmed">logged in selected period</Text>
+                    </Paper>
+                  );
+                case 'recurrings_monthly':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={{ ...cardStyle, cursor: 'pointer' }} onClick={() => setView('recurrings')}>
+                      <Text size="xs" c="dimmed" fw={700}>SUBSCRIPTIONS</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="violet.4" style={{ wordBreak: 'break-word' }}>
+                        ${monthlyRecurringsTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
+                      </Text>
+                      <Text size="xs" c="dimmed">{(scopedRecurrings || []).length} recurring bills</Text>
+                    </Paper>
+                  );
+                case 'savings_total':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={{ ...cardStyle, cursor: 'pointer' }} onClick={() => setView('savings')}>
+                      <Text size="xs" c="dimmed" fw={700}>TOTAL SAVINGS</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="teal.4" style={{ wordBreak: 'break-word' }}>
+                        ${totalSavingsBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">{(savings || []).length} savings entries</Text>
+                    </Paper>
+                  );
+                case 'assets_value':
+                  return (
+                    <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={{ ...cardStyle, cursor: 'pointer' }} onClick={() => setView('assets')}>
+                      <Text size="xs" c="dimmed" fw={700}>ASSET VALUE</Text>
+                      <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="indigo.4" style={{ wordBreak: 'break-word' }}>
+                        ${totalAssetsValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                      <Text size="xs" c="dimmed">{(assets || []).length} tracked assets</Text>
+                    </Paper>
+                  );
+                default:
+                  return null;
+              }
+            };
+
+            const showSpendingChart = dashSections.spending_chart !== false;
+            const showMonthlyTrend = dashSections.monthly_trend !== false;
+
+            return (
             <Stack gap="xl">
-              {/* Top 6 Metrics Overview: Personal vs Business */}
-              {isBusinessMode ? (
-                <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing={{ base: 'xs', sm: 'md' }}>
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>GROSS REVENUE</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="teal.4" style={{ wordBreak: 'break-word' }}>
-                      ${businessStats.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">{businessStats.salesCount} sales logged</Text>
-                  </Paper>
+              <Group justify="flex-end" mb={-12}>
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  color="gray"
+                  leftSection={<IconAdjustments size="0.85rem" />}
+                  onClick={() => {
+                    setOpenSettingsSections(prev => prev.includes('display') ? prev : [...prev, 'display']);
+                    setView('settings');
+                  }}
+                >
+                  Customize Dashboard
+                </Button>
+              </Group>
 
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>TOTAL EXPENSES</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
-                      ${businessStats.totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      COGS: ${businessStats.cogs.toFixed(2)} · Ops: ${businessStats.operatingExpenses.toFixed(2)}
-                      {businessStats.pendingReimbursements > 0 ? ` · Owed to employee: $${businessStats.pendingReimbursements.toFixed(2)}` : ''}
-                    </Text>
-                  </Paper>
-
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>NET CASH BALANCE</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.netCashBalance >= 0 ? 'green.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
-                      {businessStats.netCashBalance >= 0 ? '+' : ''}${businessStats.netCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">Gross cash on hand (Rev − Exp)</Text>
-                  </Paper>
-
-                  <Paper 
-                    p={{ base: 'sm', sm: 'md' }}
-                    withBorder 
-                    style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', cursor: 'pointer', minWidth: 0 }}
-                    onClick={() => setView('savings')}
-                    title="View Business Reserves & Savings"
-                  >
-                    <Group justify="space-between" align="center" wrap="wrap" gap={4}>
-                      <Text size="xs" c="dimmed" fw={700}>AVAILABLE FUNDS</Text>
-                      {businessStats.totalReservesSaved > 0 && (
-                        <Badge size="xs" color="orange" variant="light">-${businessStats.totalReservesSaved.toFixed(0)} IN SAVINGS</Badge>
-                      )}
-                    </Group>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.operatingCash >= 0 ? 'teal.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
-                      {businessStats.operatingCash >= 0 ? '+' : ''}${businessStats.operatingCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      Net cash minus ${businessStats.totalReservesSaved.toFixed(2)} in savings
-                    </Text>
-                  </Paper>
-
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>BUSINESS MILES</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="cyan.4" style={{ wordBreak: 'break-word' }}>
-                      {businessStats.totalMiles.toFixed(1)} mi
-                    </Text>
-                    <Text size="xs" c="dimmed">Pickup &amp; delivery travel (IRS deduction)</Text>
-                  </Paper>
-
-                  <Paper
-                    p={{ base: 'sm', sm: 'md' }}
-                    withBorder
-                    style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', cursor: 'pointer', minWidth: 0 }}
-                    onClick={() => setView('inventory')}
-                  >
-                    <Group justify="space-between" align="center" wrap="wrap" gap={4}>
-                      <Text size="xs" c="dimmed" fw={700}>INVENTORY VALUE</Text>
-                      {businessStats.lowStockCount > 0 && (
-                        <Badge size="xs" color="orange" variant="light">{businessStats.lowStockCount} LOW</Badge>
-                      )}
-                    </Group>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="indigo.4" style={{ wordBreak: 'break-word' }}>
-                      ${businessStats.inventoryCostValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      {businessStats.totalUnitsInStock} units ({businessStats.activeProductsCount} products)
-                    </Text>
-                  </Paper>
-                </SimpleGrid>
-              ) : (
-                <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing={{ base: 'xs', sm: 'md' }}>
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>TOTAL SPEND</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
-                      ${stats.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">total spent for selected time period</Text>
-                  </Paper>
-
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>SPENT THIS MONTH</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
-                      ${stats.spentThisMonth.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">current month to date</Text>
-                  </Paper>
-
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>MONTHLY PACE</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={stats.past3MonthsAvg > 0 ? (stats.pacePercent <= 100 ? "green.4" : "red.4") : "dimmed"} style={{ wordBreak: 'break-word' }}>
-                      {stats.past3MonthsAvg > 0 ? `${stats.pacePercent.toFixed(0)}%` : '—'}
-                    </Text>
-                    <Text size="xs" c="dimmed" title="Comparison against past 3-month variable spending baseline">
-                      {stats.past3MonthsAvg > 0 ? `vs 3-mo pace ($${stats.past3MonthsAvg.toFixed(0)}/mo)` : 'no baseline yet'}
-                    </Text>
-                  </Paper>
-
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>AVG. / MONTH</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} style={{ wordBreak: 'break-word' }}>
-                      ${stats.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                    <Text size="xs" c="dimmed">monthly avg for selected period</Text>
-                  </Paper>
-
-                  <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" fw={700}>DAILY PACE LIMIT</Text>
-                    <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={stats.past3MonthsAvg > 0 ? (stats.maxDailyRemaining >= stats.actualDailyAvg ? "green.4" : "red.4") : "dimmed"} style={{ wordBreak: 'break-word' }}>
-                      {stats.past3MonthsAvg > 0 ? `$${stats.maxDailyRemaining.toFixed(2)}/d` : '—'}
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      {stats.past3MonthsAvg > 0 
-                        ? `Actual: $${stats.actualDailyAvg.toFixed(2)}/day` 
-                        : (stats.actualDailyAvg > 0 ? `Actual: $${stats.actualDailyAvg.toFixed(2)}/day` : 'no baseline yet')}
-                    </Text>
-                  </Paper>
+              {/* Customizable KPI Metrics Overview */}
+              {dashSections.kpi_cards !== false && activeCardIds.length > 0 && (
+                <SimpleGrid cols={{ base: 2, sm: 3, md: mdCardCols }} spacing={{ base: 'xs', sm: 'md' }}>
+                  {activeCardIds.map(id => (isBusinessMode ? renderBusinessKpiCard(id) : renderPersonalKpiCard(id)))}
                 </SimpleGrid>
               )}
 
               {/* Business Mode Dedicated Income Allocation & Budget Pools */}
-              {isBusinessMode && (
+              {isBusinessMode && dashSections.pools_or_goals !== false && (
                 <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="sm">
                     <div>
@@ -6852,7 +7937,7 @@ export default function App() {
               )}
 
               {/* Personal Category Battery Goals */}
-              {!isBusinessMode && (
+              {!isBusinessMode && dashSections.pools_or_goals !== false && (
                 <div>
                   <Group justify="space-between" align="center" mb="md">
                     <Group gap="xs">
@@ -7006,8 +8091,10 @@ export default function App() {
             )}
 
               {/* Dashboard Analytics Grid: Spending by Category & Monthly Trend */}
+              {(showSpendingChart || showMonthlyTrend) && (
               <Grid>
-                <Grid.Col span={{ base: 12, md: 6 }}>
+                {showSpendingChart && (
+                <Grid.Col span={{ base: 12, md: showMonthlyTrend ? 6 : 12 }}>
                   <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', minHeight: isMobileViewport ? undefined : 480 }}>
                     <Group justify="space-between" mb="md" align="center" wrap="wrap" gap="xs">
                       <Title order={4}>Spending by Category</Title>
@@ -7074,8 +8161,10 @@ export default function App() {
                     </Box>
                   </Paper>
                 </Grid.Col>
+                )}
 
-                <Grid.Col span={{ base: 12, md: 6 }}>
+                {showMonthlyTrend && (
+                <Grid.Col span={{ base: 12, md: showSpendingChart ? 6 : 12 }}>
                   <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', minHeight: isMobileViewport ? undefined : 480 }}>
                     <Group justify="space-between" align="flex-start" mb="xs" wrap="wrap" gap="xs">
                       <div>
@@ -7152,9 +8241,54 @@ export default function App() {
                     </Box>
                   </Paper>
                 </Grid.Col>
+                )}
               </Grid>
+              )}
+
+              {/* Optional Recent Transactions Quick Widget */}
+              {dashSections.recent_transactions && (
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
+                    <Title order={4}>Recent Transactions</Title>
+                    <Button size="xs" variant="subtle" color="teal" onClick={() => setView('log')}>
+                      View Full Log
+                    </Button>
+                  </Group>
+                  {filteredTransactions.length === 0 ? (
+                    <Text size="sm" c="dimmed">No transactions in the selected time period.</Text>
+                  ) : (
+                    <ScrollArea type="auto">
+                      <Table striped withTableBorder styles={{ td: { fontSize: '0.82rem', padding: '6px 10px' }, th: { fontSize: '0.75rem', padding: '6px 10px' } }}>
+                        <Table.Thead>
+                          <Table.Tr>
+                            <Table.Th>Date</Table.Th>
+                            <Table.Th>Description</Table.Th>
+                            <Table.Th>Category</Table.Th>
+                            <Table.Th style={{ textAlign: 'right' }}>Amount</Table.Th>
+                          </Table.Tr>
+                        </Table.Thead>
+                        <Table.Tbody>
+                          {filteredTransactions.slice(0, 8).map(t => (
+                            <Table.Tr key={t.id}>
+                              <Table.Td>{dayjs(t.date).format('MMM D, YYYY')}</Table.Td>
+                              <Table.Td fw={500}>{t.description}</Table.Td>
+                              <Table.Td>
+                                <Badge size="xs" variant="light" color="gray">{t.category || '—'}</Badge>
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: (t.transaction_type === 'sale' || (t.category || '').toLowerCase() === 'income') ? '#2DD4BF' : undefined }}>
+                                {(t.transaction_type === 'sale' || (t.category || '').toLowerCase() === 'income') ? '+' : ''}${Number(t.amount || 0).toFixed(2)}
+                              </Table.Td>
+                            </Table.Tr>
+                          ))}
+                        </Table.Tbody>
+                      </Table>
+                    </ScrollArea>
+                  )}
+                </Paper>
+              )}
             </Stack>
-          )}
+            );
+          })()}
 
           {/* VIEW: INVENTORY & TOOLS (BUSINESS MODE) */}
           {view === 'inventory' && (() => {
@@ -7167,20 +8301,141 @@ export default function App() {
                 : (p.item_type || 'inventory') !== 'tool'
               );
 
+            // Dynamic filter options built strictly from actual items in this tab (no default bloat)
+            const tabCategoryValues = Array.from(new Set(
+              activeItemsForTab.map(p => (p.category || '').trim()).filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+            const hasUncategorized = activeItemsForTab.some(p => !(p.category || '').trim());
+            const tabCategoryOptions = [
+              { label: 'All Categories', value: 'all' },
+              ...tabCategoryValues.map(v => ({ label: v, value: v })),
+              ...(hasUncategorized ? [{ label: 'Uncategorized', value: '__none__' }] : [])
+            ];
+
+            const tabLocationValues = Array.from(new Set(
+              activeItemsForTab.map(p => (p.source_location || '').trim()).filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+            const hasNoLocation = activeItemsForTab.some(p => !(p.source_location || '').trim());
+            const tabLocationOptions = [
+              { label: 'All Locations', value: 'all' },
+              ...tabLocationValues.map(v => ({ label: v, value: v })),
+              ...(hasNoLocation ? [{ label: 'No Location', value: '__none__' }] : [])
+            ];
+
+            const tabChannelValues = Array.from(new Set(
+              activeItemsForTab.map(p => (p.listing_channel || 'Inventory').trim()).filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+            const tabChannelOptions = [
+              { label: 'All Channels / States', value: 'all' },
+              ...tabChannelValues.map(v => ({ label: v, value: v }))
+            ];
+
+            const invSortOptions = isToolsTab
+              ? [
+                  { label: 'Recently Added', value: 'newest' },
+                  { label: 'Tool Name', value: 'name' },
+                  { label: 'Category', value: 'category' },
+                  { label: 'Location', value: 'location' },
+                  { label: 'Purchase Cost', value: 'cost' },
+                  { label: 'Qty Owned', value: 'qty' },
+                  ...(settings.skuEnabled ? [{ label: 'Asset Code', value: 'sku' }] : [])
+                ]
+              : [
+                  { label: 'Recently Added', value: 'newest' },
+                  { label: 'Item Name', value: 'name' },
+                  { label: 'Category', value: 'category' },
+                  { label: 'State / Channel', value: 'channel' },
+                  { label: 'Tested Status', value: 'tested' },
+                  { label: 'Location', value: 'location' },
+                  { label: 'Unit Cost', value: 'cost' },
+                  { label: 'Sale Price', value: 'price' },
+                  { label: 'Unit Margin ($)', value: 'margin' },
+                  { label: 'Stock Qty', value: 'qty' },
+                  ...(settings.skuEnabled ? [{ label: 'SKU', value: 'sku' }] : [])
+                ];
+
+            const numericSortFields = new Set(['newest', 'cost', 'price', 'margin', 'qty']);
+            const handleSelectInvSort = (field) => {
+              const nextField = field || 'newest';
+              setInvSortBy(nextField);
+              setInvSortDir(numericSortFields.has(nextField) ? 'desc' : 'asc');
+            };
+            const handleToggleInvSort = (field) => {
+              if (invSortBy === field) {
+                setInvSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+              } else {
+                setInvSortBy(field);
+                setInvSortDir(numericSortFields.has(field) ? 'desc' : 'asc');
+              }
+            };
+
+            const activeFilterCount = [
+              invCategoryFilter !== 'all',
+              invLocationFilter !== 'all',
+              !isToolsTab && invChannelFilter !== 'all',
+              !isToolsTab && invStatusFilter !== 'all',
+              invStockTypeFilter !== 'all',
+              !isToolsTab && invLowStockOnly,
+              !isToolsTab && invShowSold
+            ].filter(Boolean).length;
+
+            const hasAnyFilterOrSearch = activeFilterCount > 0 || invSearch.trim().length > 0;
+            const resetInvFilters = () => {
+              setInvSearch('');
+              setInvCategoryFilter('all');
+              setInvLocationFilter('all');
+              setInvChannelFilter('all');
+              setInvStatusFilter('all');
+              setInvStockTypeFilter('all');
+              setInvLowStockOnly(false);
+              setInvShowSold(false);
+            };
+
             const filteredItems = activeItemsForTab.filter(p => {
               const qty = Number(p.stock_quantity || 0);
               const isStock = Boolean(p.is_stock_item);
               if (!isToolsTab) {
-                if (invLowStockOnly) {
+                if (invStockTypeFilter === 'out_of_stock') {
+                  if (qty > 0) return false;
+                } else if (invStockTypeFilter === 'in_stock') {
+                  if (qty <= 0) return false;
+                } else if (invLowStockOnly) {
                   if (!isStock || qty > (p.reorder_threshold ?? 5)) return false;
                 } else if (!invShowSold && qty <= 0) {
                   return false;
                 }
+                if (invStockTypeFilter === 'stock' && !isStock) return false;
+                if (invStockTypeFilter === 'oneoff' && isStock) return false;
+                if (invStatusFilter !== 'all') {
+                  const statusVal = (p.tested_status || 'Untested').toLowerCase();
+                  if (statusVal !== invStatusFilter.toLowerCase()) return false;
+                }
+                if (invChannelFilter !== 'all') {
+                  const chVal = (p.listing_channel || 'Inventory').trim().toLowerCase();
+                  if (chVal !== invChannelFilter.toLowerCase()) return false;
+                }
+              } else {
+                if (invStockTypeFilter === 'in_stock' && qty <= 0) return false;
+                if (invStockTypeFilter === 'out_of_stock' && qty > 0) return false;
               }
-              if (!isToolsTab && invStatusFilter !== 'all') {
-                const statusVal = (p.tested_status || 'Untested').toLowerCase();
-                if (statusVal !== invStatusFilter.toLowerCase()) return false;
+
+              if (invCategoryFilter !== 'all') {
+                const catVal = (p.category || '').trim();
+                if (invCategoryFilter === '__none__') {
+                  if (catVal) return false;
+                } else if (catVal.toLowerCase() !== invCategoryFilter.toLowerCase()) {
+                  return false;
+                }
               }
+              if (invLocationFilter !== 'all') {
+                const locVal = (p.source_location || '').trim();
+                if (invLocationFilter === '__none__') {
+                  if (locVal) return false;
+                } else if (locVal.toLowerCase() !== invLocationFilter.toLowerCase()) {
+                  return false;
+                }
+              }
+
               if (!invSearch.trim()) return true;
               const q = invSearch.toLowerCase().trim();
               return (
@@ -7188,9 +8443,83 @@ export default function App() {
                 (p.name || '').toLowerCase().includes(q) ||
                 (p.category || '').toLowerCase().includes(q) ||
                 (p.source_location || '').toLowerCase().includes(q) ||
+                (p.listing_channel || '').toLowerCase().includes(q) ||
                 (p.description || '').toLowerCase().includes(q)
               );
             });
+
+            const sortedItems = [...filteredItems].sort((a, b) => {
+                  const dir = invSortDir === 'asc' ? 1 : -1;
+                  const strCmp = (va, vb) =>
+                    String(va || '').localeCompare(String(vb || ''), undefined, { numeric: true, sensitivity: 'base' });
+                  let cmp = 0;
+                  switch (invSortBy) {
+                    case 'name':
+                      cmp = strCmp(a.name, b.name);
+                      break;
+                    case 'sku':
+                      cmp = strCmp(a.sku, b.sku);
+                      break;
+                    case 'category':
+                      cmp = strCmp(a.category, b.category);
+                      break;
+                    case 'channel':
+                      cmp = strCmp(a.listing_channel || 'Inventory', b.listing_channel || 'Inventory');
+                      break;
+                    case 'tested':
+                      cmp = strCmp(a.tested_status || 'Untested', b.tested_status || 'Untested');
+                      break;
+                    case 'location':
+                      cmp = strCmp(a.source_location, b.source_location);
+                      break;
+                    case 'cost':
+                      cmp = (Number(a.cost_price || 0) - Number(b.cost_price || 0));
+                      break;
+                    case 'price':
+                      cmp = (Number(a.selling_price || 0) - Number(b.selling_price || 0));
+                      break;
+                    case 'margin':
+                      cmp = ((Number(a.selling_price || 0) - Number(a.cost_price || 0)) - (Number(b.selling_price || 0) - Number(b.cost_price || 0)));
+                      break;
+                    case 'qty':
+                      cmp = (Number(a.stock_quantity || 0) - Number(b.stock_quantity || 0));
+                      break;
+                    case 'newest':
+                    default:
+                      cmp = (Number(a.id || 0) - Number(b.id || 0));
+                      break;
+                  }
+                  if (cmp !== 0) return cmp * dir;
+                  return strCmp(a.name, b.name);
+                });
+
+            const renderSortableTh = (label, field, align = 'left') => {
+              const isActive = invSortBy === field;
+              const justify = align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start';
+              return (
+                <Table.Th
+                  onClick={() => handleToggleInvSort(field)}
+                  style={{
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    textAlign: align,
+                    whiteSpace: 'nowrap'
+                  }}
+                  title={`Sort by ${label}`}
+                >
+                  <Group gap={4} justify={justify} wrap="nowrap">
+                    <span style={{ color: isActive ? 'var(--app-accent)' : undefined }}>{label}</span>
+                    {isActive ? (
+                      invSortDir === 'asc'
+                        ? <IconChevronUp size="0.82rem" style={{ color: 'var(--app-accent)', flexShrink: 0 }} />
+                        : <IconChevronDown size="0.82rem" style={{ color: 'var(--app-accent)', flexShrink: 0 }} />
+                    ) : (
+                      <IconArrowsSort size="0.78rem" style={{ opacity: 0.4, flexShrink: 0 }} />
+                    )}
+                  </Group>
+                </Table.Th>
+              );
+            };
 
             const statusBadgeColor = (status, forTool = false) => {
               const s = (status || '').toLowerCase();
@@ -7216,7 +8545,15 @@ export default function App() {
                   onChange={(nextTab) => {
                     setInvTab(nextTab);
                     setInvStatusFilter('all');
+                    setInvCategoryFilter('all');
+                    setInvLocationFilter('all');
+                    setInvChannelFilter('all');
+                    setInvStockTypeFilter('all');
                     setInvLowStockOnly(false);
+                    if (nextTab === 'tools' && ['channel', 'tested', 'price', 'margin'].includes(invSortBy)) {
+                      setInvSortBy('newest');
+                      setInvSortDir('desc');
+                    }
                     setEditingProduct(null);
                     setEditingTool(null);
                     setProductForm(getBlankProductForm());
@@ -7230,7 +8567,7 @@ export default function App() {
                       label: (
                         <Group gap={6} wrap="nowrap" justify="center">
                           <IconPackage size="0.95rem" />
-                          <span>For Sale</span>
+                          <span>Inventory</span>
                           <Badge size="xs" variant="light" color="cyan" radius="sm">
                             {businessStats.activeProductsCount}
                           </Badge>
@@ -7287,7 +8624,7 @@ export default function App() {
                       }
                     }}
                   >
-                    {productFormOpen && !editingProduct ? 'Close Form' : 'Add Product'}
+                    {productFormOpen && !editingProduct ? 'Close Form' : 'Add Item'}
                   </Button>
                 )}
               </Group>
@@ -7308,7 +8645,7 @@ export default function App() {
                     <Text size="xl" fw={800} c="cyan.4" mt="xs">
                       ${businessStats.inventoryCostValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </Text>
-                    <Text size="xs" c="dimmed" mt={4}>Capital tied in for-sale stock</Text>
+                    <Text size="xs" c="dimmed" mt={4}>Capital tied in inventory &amp; parts</Text>
                   </Paper>
                   <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                     <Text size="xs" c="dimmed" fw={700}>RETAIL / SALE VALUE</Text>
@@ -7337,7 +8674,7 @@ export default function App() {
                   <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                     <Text size="xs" c="dimmed" fw={700}>TOTAL UNITS OWNED</Text>
                     <Text size="xl" fw={800} c="cyan.4" mt="xs">{businessStats.toolsTotalUnits}</Text>
-                    <Text size="xs" c="dimmed" mt={4}>Not counted in for-sale stock</Text>
+                    <Text size="xs" c="dimmed" mt={4}>Tracked separately from inventory</Text>
                   </Paper>
                   <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                     <Text size="xs" c="dimmed" fw={700}>TOOL INVESTMENT</Text>
@@ -7359,7 +8696,7 @@ export default function App() {
                         <IconPackage size="1rem" />
                       </ThemeIcon>
                       <Title order={4}>
-                        {editingProduct ? 'Edit Product / SKU' : 'Add Inventory Product'}
+                        {editingProduct ? 'Edit Inventory Item' : 'Add Inventory Item'}
                       </Title>
                     </Group>
                     <Group gap="xs">
@@ -7590,7 +8927,7 @@ export default function App() {
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <CreatableDropdown
                         label="Category"
-                        placeholder="Select or add tool category"
+                        placeholder="Type or + to add"
                         value={toolForm.category}
                         options={allToolCategories}
                         onChange={val => setToolForm({ ...toolForm, category: val })}
@@ -7600,7 +8937,7 @@ export default function App() {
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <CreatableDropdown
                         label="Location"
-                        placeholder="e.g. Workbench, Tool Chest"
+                        placeholder="Type or + to add"
                         value={toolForm.source_location || ''}
                         options={allToolLocations}
                         onChange={val => setToolForm({ ...toolForm, source_location: val })}
@@ -7667,54 +9004,179 @@ export default function App() {
                 <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="sm">
                   <Group gap="xs">
                     <Title order={4}>
-                      {isToolsTab ? 'Tools & Equipment Catalog' : 'For-Sale Inventory Catalog'}
+                      {isToolsTab ? 'Tools & Equipment Catalog' : 'Inventory Catalog'}
                     </Title>
-                    <Badge size="xs" variant="light" color="gray">
-                      {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
+                    <Badge size="xs" variant="light" color={hasAnyFilterOrSearch ? 'cyan' : 'gray'}>
+                      {sortedItems.length !== activeItemsForTab.length
+                        ? `${sortedItems.length} of ${activeItemsForTab.length}`
+                        : `${sortedItems.length} ${sortedItems.length === 1 ? 'item' : 'items'}`}
                     </Badge>
                   </Group>
-                  <Group gap="sm" wrap="wrap">
+                  <Group gap="xs" wrap="wrap">
                     <TextInput
                       size="xs"
-                      placeholder={isToolsTab ? 'Search tool, category, location...' : 'Search SKU, name, category, location...'}
+                      placeholder={isToolsTab ? 'Search tool, category, location...' : 'Search name, category, channel, location...'}
                       leftSection={<IconSearch size="0.9rem" />}
+                      rightSection={invSearch ? (
+                        <CloseButton size="xs" onClick={() => setInvSearch('')} aria-label="Clear search" />
+                      ) : null}
                       value={invSearch}
                       onChange={e => setInvSearch(e.target.value)}
-                      style={{ minWidth: 210 }}
+                      style={{ minWidth: 200 }}
                     />
-                    {!isToolsTab && (
-                      <>
-                        <Select
+                        <Group gap={4} wrap="nowrap">
+                          <Select
+                            size="xs"
+                            leftSection={<IconArrowsSort size="0.85rem" />}
+                            value={invSortBy}
+                            onChange={handleSelectInvSort}
+                            data={invSortOptions}
+                            style={{ width: 165 }}
+                            aria-label="Sort items by"
+                          />
+                          <ActionIcon
+                            size="sm"
+                            variant="light"
+                            color={settings.accentColor || 'cyan'}
+                            onClick={() => setInvSortDir(d => (d === 'asc' ? 'desc' : 'asc'))}
+                            title={invSortDir === 'asc' ? 'Ascending (A→Z / Low→High) — click to flip' : 'Descending (Z→A / High→Low) — click to flip'}
+                            aria-label="Toggle sort direction"
+                          >
+                            {invSortDir === 'asc' ? <IconChevronUp size="0.95rem" /> : <IconChevronDown size="0.95rem" />}
+                          </ActionIcon>
+                        </Group>
+                        <Button
                           size="xs"
-                          value={invStatusFilter}
-                          onChange={val => setInvStatusFilter(val || 'all')}
-                          style={{ width: 155 }}
-                          data={[
-                            { label: 'All Statuses', value: 'all' },
-                            { label: 'Works', value: 'Works' },
-                            { label: 'Untested', value: 'Untested' },
-                            { label: 'Needs Repair', value: 'Needs Repair' },
-                            { label: 'For Parts', value: 'For Parts' }
-                          ]}
-                        />
-                        <Switch
-                          size="xs"
-                          color="orange"
-                          label="Low stock only"
-                          checked={invLowStockOnly}
-                          onChange={e => setInvLowStockOnly(e.currentTarget.checked)}
-                        />
-                        <Switch
-                          size="xs"
-                          color="gray"
-                          label={businessStats.soldProductsCount > 0 ? `Show sold (${businessStats.soldProductsCount})` : 'Show sold'}
-                          checked={invShowSold}
-                          onChange={e => setInvShowSold(e.currentTarget.checked)}
-                        />
-                      </>
-                    )}
+                          variant={invFiltersOpen || activeFilterCount > 0 ? 'light' : 'default'}
+                          color={activeFilterCount > 0 ? 'cyan' : 'gray'}
+                          leftSection={<IconFilter size="0.85rem" />}
+                          rightSection={activeFilterCount > 0 ? (
+                            <Badge size="xs" circle color="cyan" variant="filled">{activeFilterCount}</Badge>
+                          ) : null}
+                          onClick={() => setInvFiltersOpen(o => !o)}
+                        >
+                          Filters
+                        </Button>
+                        {hasAnyFilterOrSearch && (
+                          <Button
+                            size="xs"
+                            variant="subtle"
+                            color="gray"
+                            leftSection={<IconX size="0.8rem" />}
+                            onClick={resetInvFilters}
+                          >
+                            Reset
+                          </Button>
+                        )}
                   </Group>
                 </Group>
+
+                  <Collapse in={invFiltersOpen}>
+                    <Paper
+                      p="sm"
+                      mb="md"
+                      withBorder
+                      style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}
+                    >
+                      <Grid gutter="xs" align="flex-end">
+                        <Grid.Col span={{ base: 6, sm: 4, md: 3 }}>
+                          <Select
+                            size="xs"
+                            label="Category"
+                            value={invCategoryFilter}
+                            onChange={val => setInvCategoryFilter(val || 'all')}
+                            data={tabCategoryOptions}
+                            searchable={tabCategoryOptions.length > 6}
+                          />
+                        </Grid.Col>
+                        <Grid.Col span={{ base: 6, sm: 4, md: 3 }}>
+                          <Select
+                            size="xs"
+                            label="Location"
+                            value={invLocationFilter}
+                            onChange={val => setInvLocationFilter(val || 'all')}
+                            data={tabLocationOptions}
+                            searchable={tabLocationOptions.length > 6}
+                          />
+                        </Grid.Col>
+                        {!isToolsTab ? (
+                          <>
+                            <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
+                              <Select
+                                size="xs"
+                                label="State / Channel"
+                                value={invChannelFilter}
+                                onChange={val => setInvChannelFilter(val || 'all')}
+                                data={tabChannelOptions}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
+                              <Select
+                                size="xs"
+                                label="Tested Status"
+                                value={invStatusFilter}
+                                onChange={val => setInvStatusFilter(val || 'all')}
+                                data={[
+                                  { label: 'All Statuses', value: 'all' },
+                                  { label: 'Works', value: 'Works' },
+                                  { label: 'Untested', value: 'Untested' },
+                                  { label: 'Needs Repair', value: 'Needs Repair' },
+                                  { label: 'For Parts', value: 'For Parts' }
+                                ]}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
+                              <Select
+                                size="xs"
+                                label="Item Type / Stock"
+                                value={invStockTypeFilter}
+                                onChange={val => setInvStockTypeFilter(val || 'all')}
+                                data={[
+                                  { label: 'All Items', value: 'all' },
+                                  { label: 'In Stock (Qty > 0)', value: 'in_stock' },
+                                  { label: 'Sold / Out of Stock', value: 'out_of_stock' },
+                                  { label: 'One-Off Items', value: 'oneoff' },
+                                  { label: 'Stock Items (Restockable)', value: 'stock' }
+                                ]}
+                              />
+                            </Grid.Col>
+                            <Grid.Col span={12}>
+                              <Group gap="md" mt={2} wrap="wrap">
+                                <Switch
+                                  size="xs"
+                                  color="orange"
+                                  label="Low stock only"
+                                  checked={invLowStockOnly}
+                                  onChange={e => setInvLowStockOnly(e.currentTarget.checked)}
+                                />
+                                <Switch
+                                  size="xs"
+                                  color="gray"
+                                  label={businessStats.soldProductsCount > 0 ? `Show sold (${businessStats.soldProductsCount})` : 'Show sold'}
+                                  checked={invShowSold}
+                                  onChange={e => setInvShowSold(e.currentTarget.checked)}
+                                />
+                              </Group>
+                            </Grid.Col>
+                          </>
+                        ) : (
+                          <Grid.Col span={{ base: 12, sm: 4, md: 3 }}>
+                            <Select
+                              size="xs"
+                              label="Quantity"
+                              value={invStockTypeFilter}
+                              onChange={val => setInvStockTypeFilter(val || 'all')}
+                              data={[
+                                { label: 'All Tools', value: 'all' },
+                                { label: 'Owned (Qty > 0)', value: 'in_stock' },
+                                { label: 'Qty = 0', value: 'out_of_stock' }
+                              ]}
+                            />
+                          </Grid.Col>
+                        )}
+                      </Grid>
+                    </Paper>
+                  </Collapse>
 
                 <ScrollArea type="auto">
                   <Table
@@ -7730,31 +9192,31 @@ export default function App() {
                     <Table.Thead>
                       {!isToolsTab ? (
                         <Table.Tr>
-                          {settings.skuEnabled && <Table.Th>SKU</Table.Th>}
-                          <Table.Th>Product / Specs</Table.Th>
-                          <Table.Th>State / Channel</Table.Th>
-                          <Table.Th>Tested</Table.Th>
-                          <Table.Th>Location</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Unit Cost</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Sale Price</Table.Th>
-                          <Table.Th style={{ textAlign: 'center' }}>Stock Qty</Table.Th>
+                          {settings.skuEnabled && renderSortableTh('SKU', 'sku')}
+                          {renderSortableTh('Item / Specs', 'name')}
+                          {renderSortableTh('State / Channel', 'channel')}
+                          {renderSortableTh('Tested', 'tested')}
+                          {renderSortableTh('Location', 'location')}
+                          {renderSortableTh('Unit Cost', 'cost', 'right')}
+                          {renderSortableTh('Sale Price', 'price', 'right')}
+                          {renderSortableTh('Stock Qty', 'qty', 'center')}
                           <Table.Th style={{ textAlign: 'center' }}>Status</Table.Th>
                           <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
                         </Table.Tr>
                       ) : (
                         <Table.Tr>
-                          {settings.skuEnabled && <Table.Th>Code</Table.Th>}
-                          <Table.Th>Tool / Notes</Table.Th>
-                          <Table.Th>Category</Table.Th>
-                          <Table.Th>Location</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Purchase Cost</Table.Th>
-                          <Table.Th style={{ textAlign: 'center' }}>Qty</Table.Th>
+                          {settings.skuEnabled && renderSortableTh('Code', 'sku')}
+                          {renderSortableTh('Tool / Notes', 'name')}
+                          {renderSortableTh('Category', 'category')}
+                          {renderSortableTh('Location', 'location')}
+                          {renderSortableTh('Purchase Cost', 'cost', 'right')}
+                          {renderSortableTh('Qty', 'qty', 'center')}
                           <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
                         </Table.Tr>
                       )}
                     </Table.Thead>
                     <Table.Tbody>
-                      {filteredItems.map(p => {
+                      {sortedItems.map(p => {
                         const cost = Number(p.cost_price || 0);
                         const sell = Number(p.selling_price || 0);
                         const qty = Number(p.stock_quantity || 0);
@@ -7774,9 +9236,13 @@ export default function App() {
                                 {p.description && <Text size="xs" c="dimmed">{p.description}</Text>}
                               </Table.Td>
                               <Table.Td>
-                                <Badge size="xs" variant="light" color="gray">
-                                  {p.category || 'Hand Tools'}
-                                </Badge>
+                                {p.category ? (
+                                  <Badge size="xs" variant="light" color="gray">
+                                    {p.category}
+                                  </Badge>
+                                ) : (
+                                  <Text size="xs" c="dimmed">—</Text>
+                                )}
                               </Table.Td>
                               <Table.Td style={{ fontSize: '0.82rem', color: 'var(--app-text-dimmed)' }}>
                                 {p.source_location || '—'}
@@ -7821,7 +9287,7 @@ export default function App() {
                                         sku: p.sku || '',
                                         name: p.name || '',
                                         description: p.description || '',
-                                        category: p.category || 'Hand Tools',
+                                        category: p.category || '',
                                         cost_price: p.cost_price ?? 0,
                                         stock_quantity: p.stock_quantity ?? 1,
                                         source_location: p.source_location || ''
@@ -7973,16 +9439,16 @@ export default function App() {
                           </Table.Tr>
                         );
                       })}
-                      {filteredItems.length === 0 && (
+                      {sortedItems.length === 0 && (
                         <Table.Tr>
                           <Table.Td colSpan={tableColCount} style={{ textAlign: 'center', color: 'var(--app-text-dimmed)', padding: '28px' }}>
                             {activeItemsForTab.length === 0
                               ? (isToolsTab
                                   ? 'No tools or equipment tracked yet. Click "Add Tool" above to log your workshop gear.'
-                                  : 'No for-sale inventory products added yet. Click "Add Product" above to add your first item.')
-                              : (!isToolsTab && !invShowSold && !invLowStockOnly && !invSearch.trim() && invStatusFilter === 'all' && businessStats.soldProductsCount > 0
-                                  ? `All ${businessStats.soldProductsCount} inventory item${businessStats.soldProductsCount === 1 ? '' : 's'} are currently sold or sold out. Toggle "Show sold" above to view them.`
-                                  : 'No items match your current search or filter.')}
+                                  : 'No inventory items added yet. Click "Add Item" above to add your first item.')
+                              : (!isToolsTab && !invShowSold && !invLowStockOnly && !invSearch.trim() && invStatusFilter === 'all' && invCategoryFilter === 'all' && invLocationFilter === 'all' && invChannelFilter === 'all' && invStockTypeFilter === 'all' && businessStats.soldProductsCount > 0
+                                  ? `All ${businessStats.soldProductsCount} inventory item${businessStats.soldProductsCount === 1 ? '' : 's'} are currently sold or sold out. Toggle "Show sold" in Filters to view them.`
+                                  : 'No items match your current search or filters.')}
                           </Table.Td>
                         </Table.Tr>
                       )}
@@ -9702,23 +11168,40 @@ export default function App() {
                                 )}
                               </Group>
                               {t.notes && <Text size="xs" c="dimmed">{t.notes}</Text>}
-                              {t.nextcloud_file_url && (
-                                <Text
-                                  size="xs"
-                                  component="a"
-                                  href={t.nextcloud_file_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  c="cyan.4"
-                                  style={{ textDecoration: 'underline', display: 'block', marginTop: 2 }}
-                                >
-                                  Open Receipt File
-                                </Text>
-                              )}
-                              {t.nextcloud_file_path && !t.nextcloud_file_url && (
-                                <Badge size="xs" variant="outline" color="gray" mt={2}>
-                                  {t.nextcloud_file_path}
-                                </Badge>
+                              {(t.nextcloud_file_path || t.nextcloud_file_url) && (
+                                <Group gap={6} mt={3} wrap="wrap">
+                                  {nextcloudConfig.configured && t.nextcloud_file_path ? (
+                                    <Badge
+                                      size="xs"
+                                      variant="light"
+                                      color="cyan"
+                                      leftSection={<IconPaperclip size="0.68rem" />}
+                                      style={{ cursor: 'pointer' }}
+                                      title={`Preview ${t.nextcloud_file_path}`}
+                                      onClick={() => openNextcloudPreview(t.nextcloud_file_path, t.nextcloud_file_url)}
+                                    >
+                                      View Receipt
+                                    </Badge>
+                                  ) : t.nextcloud_file_path && !t.nextcloud_file_url ? (
+                                    <Badge size="xs" variant="outline" color="gray" leftSection={<IconPaperclip size="0.68rem" />}>
+                                      {t.nextcloud_file_path}
+                                    </Badge>
+                                  ) : null}
+                                  {t.nextcloud_file_url && (
+                                    <Text
+                                      size="xs"
+                                      component="a"
+                                      href={t.nextcloud_file_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      c="cyan.4"
+                                      style={{ textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                                    >
+                                      <IconExternalLink size="0.72rem" />
+                                      {nextcloudConfig.configured && t.nextcloud_file_path ? 'Nextcloud' : 'Open Receipt File'}
+                                    </Text>
+                                  )}
+                                </Group>
                               )}
                             </Table.Td>
                             {isBusinessMode && (
@@ -9735,9 +11218,15 @@ export default function App() {
                                     </Text>
                                   )}
                                   {linkedProd && (
-                                    <Badge size="xs" variant="outline" color="cyan" style={{ width: 'fit-content' }}>
-                                      {linkedProd.sku ? `[${linkedProd.sku}] ` : ''}{linkedProd.name} ({txType === 'sale' ? '-' : '+'}{t.inventory_quantity || 0})
-                                    </Badge>
+                                    (linkedProd.item_type || 'inventory') === 'tool' ? (
+                                      <Badge size="xs" variant="light" color="teal" leftSection={<IconTool size="0.68rem" />} style={{ width: 'fit-content' }}>
+                                        Tool: {linkedProd.name}{(t.inventory_quantity || 1) > 1 ? ` (×${t.inventory_quantity})` : ''}
+                                      </Badge>
+                                    ) : (
+                                      <Badge size="xs" variant="outline" color="cyan" style={{ width: 'fit-content' }}>
+                                        {linkedProd.sku ? `[${linkedProd.sku}] ` : ''}{linkedProd.name} ({txType === 'sale' ? '-' : '+'}{t.inventory_quantity || 0})
+                                      </Badge>
+                                    )
                                   )}
                                   {!t.to_party && !t.from_party && !t.customer && !t.invoice_ref && !linkedProd && (
                                     <Text size="xs" c="dimmed">—</Text>
@@ -9875,6 +11364,8 @@ export default function App() {
                                   onClick={() => {
                                     setIsSplitMode(false);
                                     setEditingSplitGroupId(null);
+                                    setQuickProductOpen(false);
+                                    setQuickToolOpen(false);
                                     setEditingId(t.id);
                                     setForm({
                                       date: parseLocalDate(t.date) || new Date(),
@@ -11285,6 +12776,183 @@ export default function App() {
                 </Stack>
               </Paper>
 
+              {/* Customizable Dashboard Layout & Widgets */}
+              {(() => {
+                const cardKey = isBusinessMode ? 'businessDashboardCards' : 'personalDashboardCards';
+                const cardOptions = isBusinessMode ? ALL_BUSINESS_DASHBOARD_CARD_OPTIONS : ALL_PERSONAL_DASHBOARD_CARD_OPTIONS;
+                const defaultCards = isBusinessMode ? DEFAULT_BUSINESS_DASHBOARD_CARDS : DEFAULT_PERSONAL_DASHBOARD_CARDS;
+                const activeCards = Array.isArray(settings[cardKey]) ? settings[cardKey] : defaultCards;
+                const dashSections = { ...DEFAULT_DASHBOARD_SECTIONS, ...(settings.dashboardSections || {}) };
+
+                const toggleDashboardCard = (cardId) => {
+                  const next = activeCards.includes(cardId)
+                    ? activeCards.filter(id => id !== cardId)
+                    : [...activeCards, cardId];
+                  updateAndSyncSettings({ ...settings, [cardKey]: next });
+                };
+
+                const moveDashboardCard = (cardId, dir) => {
+                  const idx = activeCards.indexOf(cardId);
+                  if (idx < 0) return;
+                  const target = idx + dir;
+                  if (target < 0 || target >= activeCards.length) return;
+                  const next = [...activeCards];
+                  const [moved] = next.splice(idx, 1);
+                  next.splice(target, 0, moved);
+                  updateAndSyncSettings({ ...settings, [cardKey]: next });
+                };
+
+                const toggleDashboardSection = (secKey, val) => {
+                  updateAndSyncSettings({
+                    ...settings,
+                    dashboardSections: { ...dashSections, [secKey]: val }
+                  });
+                };
+
+                const orderedOptions = [
+                  ...activeCards.map(id => cardOptions.find(o => o.id === id)).filter(Boolean),
+                  ...cardOptions.filter(o => !activeCards.includes(o.id))
+                ];
+
+                return (
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="xs">
+                      <Group gap="xs">
+                        <ThemeIcon variant="light" color="cyan" size="md">
+                          <IconDashboard size="1.1rem" />
+                        </ThemeIcon>
+                        <div>
+                          <Group gap="xs" align="center">
+                            <Title order={4}>Dashboard Layout &amp; Widgets</Title>
+                            <Badge size="xs" variant="light" color={isBusinessMode ? 'cyan' : 'teal'}>
+                              {isBusinessMode ? 'Business Mode' : 'Personal Mode'}
+                            </Badge>
+                          </Group>
+                          <Text size="xs" c="dimmed">
+                            Choose which KPI cards (such as Tools, Inventory Stock, Retail Value, or Profit) and sections appear on your Dashboard, and reorder them.
+                          </Text>
+                        </div>
+                      </Group>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color="gray"
+                        onClick={() => updateAndSyncSettings({
+                          ...settings,
+                          [cardKey]: [...defaultCards],
+                          dashboardSections: { ...DEFAULT_DASHBOARD_SECTIONS }
+                        })}
+                      >
+                        Reset defaults
+                      </Button>
+                    </Group>
+
+                    <Divider my="sm" color="var(--app-border-subtle)" />
+
+                    <Text size="xs" fw={700} c="dimmed" mb="xs">KPI METRIC CARDS ({activeCards.length} ACTIVE)</Text>
+                    <Stack gap={6} mb="md">
+                      {orderedOptions.map((opt) => {
+                        const isEnabled = activeCards.includes(opt.id);
+                        const activeIdx = activeCards.indexOf(opt.id);
+                        return (
+                          <Group
+                            key={opt.id}
+                            justify="space-between"
+                            align="center"
+                            px="sm"
+                            py={6}
+                            wrap="nowrap"
+                            style={{
+                              borderRadius: 8,
+                              backgroundColor: 'var(--app-bg-inset)',
+                              border: '1px solid var(--app-border)',
+                              opacity: isEnabled ? 1 : 0.65
+                            }}
+                          >
+                            <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+                              <Switch
+                                size="xs"
+                                color="teal"
+                                checked={isEnabled}
+                                onChange={() => toggleDashboardCard(opt.id)}
+                                aria-label={`Toggle ${opt.label}`}
+                              />
+                              <div style={{ minWidth: 0 }}>
+                                <Text size="sm" fw={600} truncate>{opt.label}</Text>
+                                <Text size="xs" c="dimmed" truncate>{opt.desc}</Text>
+                              </div>
+                            </Group>
+                            {isEnabled && (
+                              <Group gap={4} wrap="nowrap">
+                                <ActionIcon
+                                  size="sm"
+                                  variant="subtle"
+                                  color="gray"
+                                  disabled={activeIdx <= 0}
+                                  onClick={() => moveDashboardCard(opt.id, -1)}
+                                  title="Move earlier"
+                                >
+                                  <IconChevronUp size="0.9rem" />
+                                </ActionIcon>
+                                <ActionIcon
+                                  size="sm"
+                                  variant="subtle"
+                                  color="gray"
+                                  disabled={activeIdx === activeCards.length - 1}
+                                  onClick={() => moveDashboardCard(opt.id, 1)}
+                                  title="Move later"
+                                >
+                                  <IconChevronDown size="0.9rem" />
+                                </ActionIcon>
+                              </Group>
+                            )}
+                          </Group>
+                        );
+                      })}
+                    </Stack>
+
+                    <Text size="xs" fw={700} c="dimmed" mb="xs">DASHBOARD SECTIONS</Text>
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                      <Switch
+                        size="sm"
+                        color="teal"
+                        label="Top KPI Metric Cards"
+                        checked={dashSections.kpi_cards !== false}
+                        onChange={(e) => toggleDashboardSection('kpi_cards', e.currentTarget.checked)}
+                      />
+                      <Switch
+                        size="sm"
+                        color="teal"
+                        label={isBusinessMode ? 'Available Cash by Budget Pool' : 'Budget Goals (Battery Bars)'}
+                        checked={dashSections.pools_or_goals !== false}
+                        onChange={(e) => toggleDashboardSection('pools_or_goals', e.currentTarget.checked)}
+                      />
+                      <Switch
+                        size="sm"
+                        color="teal"
+                        label="Spending by Category Chart"
+                        checked={dashSections.spending_chart !== false}
+                        onChange={(e) => toggleDashboardSection('spending_chart', e.currentTarget.checked)}
+                      />
+                      <Switch
+                        size="sm"
+                        color="teal"
+                        label="Monthly Trend Bar Chart"
+                        checked={dashSections.monthly_trend !== false}
+                        onChange={(e) => toggleDashboardSection('monthly_trend', e.currentTarget.checked)}
+                      />
+                      <Switch
+                        size="sm"
+                        color="teal"
+                        label="Recent Transactions Quick List"
+                        checked={Boolean(dashSections.recent_transactions)}
+                        onChange={(e) => toggleDashboardSection('recent_transactions', e.currentTarget.checked)}
+                      />
+                    </SimpleGrid>
+                  </Paper>
+                );
+              })()}
+
 
                     </Stack>
                   </Accordion.Panel>
@@ -11817,71 +13485,71 @@ export default function App() {
                   <TextInput
                     id="new-payment-method-input"
                     size="xs"
-                    placeholder={isBusinessMode ? "e.g. Chase Business, Amex Corporate, Petty Cash" : "e.g. Apple Pay, Chase Sapphire"}
+                    placeholder={isBusinessMode ? "e.g. Chase Business, Amex Corporate, Petty Cash" : "e.g. Apple Pay, Chase Sapphire, Cash"}
                     style={{ flex: 1, maxWidth: 300 }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = e.currentTarget.value.trim();
+                        if (!val) return;
+                        handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val);
+                        e.currentTarget.value = '';
+                      }
+                    }}
                   />
                   <Button
                     size="xs"
                     color="teal"
+                    leftSection={<IconPlus size="0.85rem" />}
                     onClick={() => {
                       const input = document.getElementById('new-payment-method-input');
                       const val = input.value.trim();
-                      if (isBusinessMode) {
-                        const currentMethods = settings.businessPaymentMethods || DEFAULT_SETTINGS_OBJ.businessPaymentMethods;
-                        if (val && !currentMethods.includes(val)) {
-                          const updated = { ...settings, businessPaymentMethods: [...currentMethods, val] };
-                          setSettings(updated);
-                          setSelectedMethods(prev => (prev.includes(val) ? prev : [...prev, val]));
-                          syncSettingsToCloud(updated);
-                          input.value = '';
-                        }
-                      } else {
-                        const currentMethods = settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods;
-                        if (val && !currentMethods.includes(val)) {
-                          const updated = { ...settings, paymentMethods: [...currentMethods, val] };
-                          setSettings(updated);
-                          setSelectedMethods(prev => (prev.includes(val) ? prev : [...prev, val]));
-                          syncSettingsToCloud(updated);
-                          input.value = '';
-                        }
-                      }
+                      if (!val) return;
+                      handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val);
+                      input.value = '';
                     }}
                   >
                     ADD METHOD
                   </Button>
                 </Group>
 
-                <Group gap="xs" wrap="wrap">
-                  {(isBusinessMode 
-                    ? (settings.businessPaymentMethods || DEFAULT_SETTINGS_OBJ.businessPaymentMethods)
-                    : (settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods)
-                  ).map(m => (
-                    <Badge key={m} variant="outline" color="gray" size="md" rightSection={
-                      <ActionIcon 
-                        variant="transparent" 
-                        size="xs" 
-                        color="red"
-                        onClick={() => {
-                          if (isBusinessMode) {
-                            const currentMethods = settings.businessPaymentMethods || DEFAULT_SETTINGS_OBJ.businessPaymentMethods;
-                            const updated = { ...settings, businessPaymentMethods: currentMethods.filter(x => x !== m) };
-                            setSettings(updated);
-                            syncSettingsToCloud(updated);
-                          } else {
-                            const currentMethods = settings.paymentMethods || DEFAULT_SETTINGS_OBJ.paymentMethods;
-                            const updated = { ...settings, paymentMethods: currentMethods.filter(x => x !== m) };
-                            setSettings(updated);
-                            syncSettingsToCloud(updated);
-                          }
-                        }}
-                      >
-                        <IconX size="0.75rem" />
-                      </ActionIcon>
-                    }>
-                      {m}
-                    </Badge>
-                  ))}
-                </Group>
+                {((isBusinessMode ? (settings.businessPaymentMethods || []) : (settings.paymentMethods || [])).length === 0) ? (
+                  <Text size="xs" c="dimmed">
+                    No payment methods yet. Add your own above or click <strong>+</strong> inside the Payment Method field when logging a transaction.
+                  </Text>
+                ) : (
+                  <Group gap="xs" wrap="wrap">
+                    {(isBusinessMode 
+                      ? (settings.businessPaymentMethods || [])
+                      : (settings.paymentMethods || [])
+                    ).map(m => (
+                      <Badge key={m} variant="outline" color="gray" size="md" rightSection={
+                        <ActionIcon 
+                          variant="transparent" 
+                          size="xs" 
+                          color="red"
+                          onClick={() => {
+                            if (isBusinessMode) {
+                              const currentMethods = settings.businessPaymentMethods || [];
+                              const updated = { ...settings, businessPaymentMethods: currentMethods.filter(x => x !== m) };
+                              setSettings(updated);
+                              syncSettingsToCloud(updated);
+                            } else {
+                              const currentMethods = settings.paymentMethods || [];
+                              const updated = { ...settings, paymentMethods: currentMethods.filter(x => x !== m) };
+                              setSettings(updated);
+                              syncSettingsToCloud(updated);
+                            }
+                          }}
+                        >
+                          <IconX size="0.75rem" />
+                        </ActionIcon>
+                      }>
+                        {m}
+                      </Badge>
+                    ))}
+                  </Group>
+                )}
               </Paper>
 
               {/* Spending Categories Manager */}
@@ -12122,12 +13790,17 @@ export default function App() {
                       <div>
                         <Text size="sm" fw={700}>Data, Import &amp; Backups</Text>
                         <Text size="xs" c="dimmed">
-                          Cloud sync status, JSON/CSV import &amp; export, demo data, and app cache reset
+                          Cloud sync status, Nextcloud WebDAV receipts &amp; backups, JSON/CSV import &amp; export, demo data, and app cache reset
                         </Text>
                       </div>
-                      <Badge size="xs" variant="light" color={isSignedIn ? 'teal' : 'gray'}>
-                        {isSignedIn ? 'Synced' : 'Local Only'}
-                      </Badge>
+                      <Group gap={6}>
+                        <Badge size="xs" variant="light" color={nextcloudConfig.configured ? 'cyan' : 'gray'}>
+                          {nextcloudConfig.configured ? 'Nextcloud Connected' : 'Nextcloud Off'}
+                        </Badge>
+                        <Badge size="xs" variant="light" color={isSignedIn ? 'teal' : 'gray'}>
+                          {isSignedIn ? 'Synced' : 'Local Only'}
+                        </Badge>
+                      </Group>
                     </Group>
                   </Accordion.Control>
                   <Accordion.Panel>
@@ -12197,6 +13870,199 @@ export default function App() {
                   </Text>
                 </Stack>
               </Paper>
+
+              {/* Nextcloud WebDAV Integration */}
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: nextcloudConfig.configured ? '#14b8a6' : 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
+                    <Group gap="xs">
+                      <ThemeIcon variant="light" color={nextcloudConfig.configured ? 'teal' : 'cyan'} size="md">
+                        <IconCloud size="1.2rem" />
+                      </ThemeIcon>
+                      <div>
+                        <Title order={4}>Nextcloud WebDAV Integration</Title>
+                        <Text size="xs" c="dimmed">
+                          Upload receipts &amp; invoices straight from BudgetStar, browse files, preview inline, and save encrypted cloud backups to your own Nextcloud.
+                        </Text>
+                      </div>
+                    </Group>
+                    <Badge color={nextcloudConfig.configured ? 'teal' : 'gray'} variant="light" size="sm">
+                      {nextcloudConfig.configured ? 'CONNECTED' : 'NOT CONFIGURED'}
+                    </Badge>
+                  </Group>
+
+                  {/* Step-by-Step Setup Instructions */}
+                  <Paper p="sm" mb="md" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                    <Text size="xs" fw={700} c="cyan.4" mb={6}>
+                      HOW TO ADD NEXTCLOUD TO BUDGETSTAR
+                    </Text>
+                    <Stack gap={6}>
+                      <Text size="xs">
+                        <strong>1. Find your Nextcloud Server URL:</strong> Copy your Nextcloud web address (for example, <code>https://nextcloud.serpilas.com</code> or <code>https://cloud.yourdomain.com</code>). Do <em>not</em> include <code>/remote.php/...</code> or trailing file paths.
+                      </Text>
+                      <Text size="xs">
+                        <strong>2. Create a Nextcloud App Password:</strong> Log into your Nextcloud in another tab, click your profile avatar (top right) → <strong>Personal settings</strong> (or <strong>Settings</strong>) → <strong>Security</strong> → scroll to <strong>Devices &amp; sessions</strong>. Enter <code>BudgetStar</code> as the app name and click <strong>Create new app password</strong>. Copy the generated <strong>Username</strong> and <strong>App Password</strong> (using an App Password is required if you have 2FA enabled, and lets you revoke BudgetStar anytime without changing your main password).
+                      </Text>
+                      <Text size="xs">
+                        <strong>3. Choose your Receipts &amp; Backups Folder:</strong> Enter where BudgetStar should store files inside your Nextcloud (default: <code>/BudgetStar/Receipts</code>). BudgetStar automatically creates this folder on your first connection test, and saves JSON backups inside <code>{nextcloudForm.receipts_folder || '/BudgetStar/Receipts'}/Backups/</code>.
+                      </Text>
+                      <Text size="xs">
+                        <strong>4. Save &amp; Test Connection:</strong> Paste your details below, click <strong>Save Settings</strong> (your App Password is encrypted at rest and never returned to the browser), then click <strong>Test Connection</strong> to verify access and auto-create the folder.
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        <strong>Once connected:</strong> You&apos;ll see <strong>Upload</strong> and <strong>Browse</strong> buttons inside <strong>Log Transaction</strong> (Personal &amp; Business modes) to attach receipts/invoices up to 20 MB, click any attached receipt in the Transactions Log to preview images &amp; PDFs inline, or click <strong>Backup Now to Nextcloud</strong> below.
+                      </Text>
+                    </Stack>
+                  </Paper>
+
+                  {!isSignedIn && !isStandalone ? (
+                    <Alert color="yellow" variant="light" icon={<IconInfoCircle size="1rem" />}>
+                      <Group justify="space-between" align="center" wrap="wrap">
+                        <Text size="xs">
+                          Sign in to your Serpilas Cloud Account to connect Nextcloud and store an encrypted App Password.
+                        </Text>
+                        <SignInButton mode="modal">
+                          <Button size="xs" color="cyan">SIGN IN TO CONNECT</Button>
+                        </SignInButton>
+                      </Group>
+                    </Alert>
+                  ) : (
+                    <Stack gap="sm">
+                      <Grid gutter="sm">
+                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                          <TextInput
+                            size="sm"
+                            label="Nextcloud Server URL"
+                            description="Base URL of your Nextcloud instance (https://...)"
+                            placeholder="https://nextcloud.serpilas.com"
+                            value={nextcloudForm.url}
+                            onChange={e => setNextcloudForm({ ...nextcloudForm, url: e.target.value })}
+                          />
+                        </Grid.Col>
+                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                          <TextInput
+                            size="sm"
+                            label="Nextcloud Username"
+                            description="Your Nextcloud login username (not email, unless email is your username)"
+                            placeholder="your-username"
+                            value={nextcloudForm.username}
+                            onChange={e => setNextcloudForm({ ...nextcloudForm, username: e.target.value })}
+                          />
+                        </Grid.Col>
+                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                          <PasswordInput
+                            size="sm"
+                            label="Nextcloud App Password"
+                            description="Generated under Nextcloud → Settings → Security → Devices & sessions"
+                            placeholder={nextcloudConfig.has_token ? 'Saved — leave blank to keep current password' : 'Paste generated App Password'}
+                            value={nextcloudForm.token}
+                            onChange={e => setNextcloudForm({ ...nextcloudForm, token: e.target.value })}
+                          />
+                        </Grid.Col>
+                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                          <TextInput
+                            size="sm"
+                            label="Receipts & Backups Folder"
+                            description="Folder path in Nextcloud (created automatically if missing)"
+                            placeholder="/BudgetStar/Receipts"
+                            value={nextcloudForm.receipts_folder}
+                            onChange={e => setNextcloudForm({ ...nextcloudForm, receipts_folder: e.target.value })}
+                          />
+                        </Grid.Col>
+                      </Grid>
+
+                      <Group gap="xs" wrap="wrap" mt={4}>
+                        <Button
+                          size="xs"
+                          color="cyan"
+                          loading={ncSaving}
+                          leftSection={<IconDeviceFloppy size="0.9rem" />}
+                          onClick={handleSaveNextcloudConfig}
+                        >
+                          Save Settings
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="light"
+                          color="teal"
+                          loading={ncTesting}
+                          leftSection={<IconCheck size="0.9rem" />}
+                          onClick={handleTestNextcloudConnection}
+                        >
+                          Test Connection
+                        </Button>
+                        {nextcloudConfig.configured && (
+                          <>
+                            <Button
+                              size="xs"
+                              variant="default"
+                              leftSection={<IconFolder size="0.9rem" />}
+                              onClick={() => openNextcloudBrowser('browse')}
+                            >
+                              Browse Files
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="light"
+                              color="violet"
+                              loading={ncBackingUp}
+                              leftSection={<IconCloudUpload size="0.9rem" />}
+                              onClick={handleBackupToNextcloud}
+                            >
+                              Backup Now to Nextcloud
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="subtle"
+                              color="red"
+                              onClick={handleDisconnectNextcloud}
+                            >
+                              Disconnect
+                            </Button>
+                          </>
+                        )}
+                      </Group>
+
+                      {ncTestResult && (
+                        <Alert
+                          color={ncTestResult.ok ? 'teal' : 'red'}
+                          variant="light"
+                          withCloseButton
+                          onClose={() => setNcTestResult(null)}
+                          icon={ncTestResult.ok ? <IconCheck size="1rem" /> : <IconAlertTriangle size="1rem" />}
+                        >
+                          <Text size="xs">{ncTestResult.message}</Text>
+                        </Alert>
+                      )}
+
+                      {ncBackupResult && (
+                        <Alert
+                          color={ncBackupResult.ok ? 'violet' : 'red'}
+                          variant="light"
+                          withCloseButton
+                          onClose={() => setNcBackupResult(null)}
+                          icon={ncBackupResult.ok ? <IconCloudUpload size="1rem" /> : <IconAlertTriangle size="1rem" />}
+                        >
+                          <Group justify="space-between" gap="xs" wrap="wrap">
+                            <Text size="xs">{ncBackupResult.message}</Text>
+                            {ncBackupResult.url && (
+                              <Text
+                                size="xs"
+                                component="a"
+                                href={ncBackupResult.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                c="cyan.4"
+                                style={{ textDecoration: 'underline' }}
+                              >
+                                Open in Nextcloud
+                              </Text>
+                            )}
+                          </Group>
+                        </Alert>
+                      )}
+                    </Stack>
+                  )}
+                </Paper>
 
               {/* Sample Data & Database Management */}
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
@@ -12736,22 +14602,37 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                 </Stack>
               </Paper>
 
-              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', opacity: 0.9 }}>
-                <Group justify="space-between" align="center" wrap="wrap">
-                  <Group gap="xs">
-                    <ThemeIcon variant="light" color="gray" size="md">
-                      <IconCloud size="1.2rem" />
-                    </ThemeIcon>
-                    <div>
-                      <Title order={4}>Nextcloud Receipt &amp; Inventory Media Bridge</Title>
-                      <Text size="xs" c="dimmed">
-                        Planned integration: link receipts, supplier invoices, and product photos from your self-hosted Nextcloud instance via WebDAV.
-                      </Text>
-                    </div>
+              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                    <Group gap="xs">
+                      <ThemeIcon variant="light" color={nextcloudConfig.configured ? 'teal' : 'cyan'} size="md">
+                        <IconCloud size="1.2rem" />
+                      </ThemeIcon>
+                      <div>
+                        <Group gap="xs" align="center">
+                          <Title order={4}>Nextcloud WebDAV Integration</Title>
+                          <Badge color={nextcloudConfig.configured ? 'teal' : 'gray'} variant="light" size="xs">
+                            {nextcloudConfig.configured ? 'CONNECTED' : 'NOT CONFIGURED'}
+                          </Badge>
+                        </Group>
+                        <Text size="xs" c="dimmed">
+                          Connect your own Nextcloud server to upload receipts, preview files inline, and save full JSON backups.
+                        </Text>
+                      </div>
+                    </Group>
+                    <Button
+                      size="xs"
+                      variant="light"
+                      color="cyan"
+                      onClick={() => {
+                        setOpenSettingsSections(prev => prev.includes('data-backups') ? prev : [...prev, 'data-backups']);
+                        setView('settings');
+                      }}
+                    >
+                      Configure in Settings
+                    </Button>
                   </Group>
-                  <Badge color="gray" variant="outline" size="sm">COMING SOON</Badge>
-                </Group>
-              </Paper>
+                </Paper>
 
               {/* Support Serpilas */}
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
@@ -12852,8 +14733,17 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                 <Stack gap="xs">
                   <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
-                      <Text fw={700} size="xs">v2.5.0</Text>
+                      <Text fw={700} size="xs">v2.5.4</Text>
                       <Text size="xs" c="teal.4" fw={700}>Current Release</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                      Public release promoting the full v2.5.1b–v2.5.3b suite plus Dashboard &amp; UX upgrades: Full Nextcloud WebDAV integration in Settings → Data, Import &amp; Backups (step-by-step setup guide, encrypted App Password storage, live Connection Test, 1-click receipt uploads &amp; File Browser in Log Transaction, inline Receipt Preview Modal, and 1-click JSON backups), Customizable Dashboard Widgets &amp; KPI Cards (toggle and reorder Business &amp; Personal metrics including Workshop Tools, Inventory Stock Count, Retail Value, Net Profit, Reserves, Subscriptions, Savings, Assets, and Recent Transactions), Inventory &amp; Tools full Filter &amp; Sort bar with clickable sortable columns, Quick-Create &amp; Auto-Link Workshop Tool on Business Expenses, blank-by-default Payment Methods with + add-on-the-fly, and hardened Nextcloud SSRF &amp; OpenAPI docs.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                    <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.5.0</Text>
+                      <Text size="xs" c="dimmed">December 2026</Text>
                     </Group>
                     <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
                       Major public release promoting the full v2.4.5b–v2.4.9b suite: Split Transactions across categories &amp; Budget Pools for both Personal and Business modes, Business Mode Tools &amp; Equipment tracking with strictly separated Product/Tool forms, One-Off vs. Restockable Stock Item toggle, automatic hiding of sold/sold-out items, Revenue/Income Breakdown pie chart in Averages &amp; Trends, Hideable Sidebar Tabs in Settings, 2-column mobile drawer with inline tab reordering, cross-theme dropdown &amp; CreatableDropdown redesign (Dark, Deep Dark, Slate Dark, Light), compact Business Dashboard pool cards, context-aware Business Transaction form, COGS double-counting &amp; internal transfer accuracy fixes, and 3-way Personal Income &amp; Necessity Star Rating controls for all users.
@@ -12870,6 +14760,33 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                   </Paper>
                   {isBetaActive && (
                     <>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.3b</Text>
+                          <Text size="xs" c="yellow.4" fw={700}>Current Beta</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Full Nextcloud WebDAV API integration: encrypted App Password storage at rest, live Connection Test &amp; automatic folder creation in Settings, direct 1-click receipt/invoice uploads (up to 20 MB) and Nextcloud File Browser picker inside Log Transaction (both Personal &amp; Business modes), authenticated inline Receipt Preview Modal (images &amp; PDFs) right from the Transactions Log, and 1-click Full BudgetStar JSON Backup to Nextcloud.
+                        </Text>
+                      </Paper>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.2b</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Added a full Filter &amp; Sort bar and clickable sortable column headers to both Inventory and Tools &amp; Equipment catalogs (dynamic Category, Location, Channel/State, Tested Status, Item Type/Stock, and Qty filters built from your actual items with 1-click Reset, plus natural A–Z/numeric sorting by name, category, location, cost, sale price, unit margin, qty, or recently added), renamed the For Sale tab to Inventory for non-sale parts and supplies, and removed bloated default Tool Category/Location dropdown presets so fields start blank with a + button to add.
+                        </Text>
+                      </Paper>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.1b</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Added Quick-Create &amp; Auto-Link Workshop Tool right inside Business Expense logging: select an existing tool or click New Tool to create and link a tool (pre-filled from your expense description and cost) directly as you log or save the purchase, with dedicated teal Tool badges in the Transactions Log.
+                        </Text>
+                      </Paper>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                         <Group justify="space-between">
                           <Text fw={700} size="xs">v2.4.9b</Text>
@@ -13114,6 +15031,269 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
         </Container>
       </AppShell.Main>
     </AppShell>
+
+    {/* Hidden File Inputs for Nextcloud Uploads */}
+    <input
+      ref={ncTxUploadInputRef}
+      type="file"
+      accept="image/*,.pdf,.txt,.csv,.xlsx,.xls,.doc,.docx,.json"
+      style={{ display: 'none' }}
+      onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        const dateStr = form.date ? dayjs(form.date).format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD');
+        const descSlug = (form.description || '').trim().slice(0, 32);
+        const prefix = descSlug ? `${dateStr}_${descSlug}` : dateStr;
+        await handleNextcloudFileUpload(f, nextcloudConfig.receipts_folder || '/BudgetStar/Receipts', prefix, (uploaded) => {
+          setForm(prev => ({
+            ...prev,
+            nextcloud_file_path: uploaded.path || '',
+            nextcloud_file_url: uploaded.url || ''
+          }));
+        });
+      }}
+    />
+    <input
+      ref={ncBrowserUploadInputRef}
+      type="file"
+      accept="image/*,.pdf,.txt,.csv,.xlsx,.xls,.doc,.docx,.json"
+      style={{ display: 'none' }}
+      onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        await handleNextcloudFileUpload(f, ncBrowserPath || nextcloudConfig.receipts_folder || '/BudgetStar/Receipts', '', () => {
+          loadNextcloudFolder(ncBrowserPath);
+        });
+      }}
+    />
+
+    {/* Nextcloud File Browser & Picker Modal */}
+    <Modal
+      opened={ncBrowserOpen}
+      onClose={() => setNcBrowserOpen(false)}
+      title={
+        <Group gap="xs">
+          <ThemeIcon variant="light" color="cyan" size="sm">
+            <IconCloud size="0.95rem" />
+          </ThemeIcon>
+          <Text fw={700} size="sm">
+            {ncBrowserMode === 'select_tx' ? 'Select Receipt / File from Nextcloud' : 'Nextcloud Files'}
+          </Text>
+        </Group>
+      }
+      size="lg"
+      centered
+    >
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="wrap" gap="xs">
+          <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+            <Button
+              size="xs"
+              variant="default"
+              disabled={!ncBrowserParent || ncBrowserPath === '/' || ncBrowserLoading}
+              leftSection={<IconChevronLeft size="0.85rem" />}
+              onClick={() => ncBrowserParent && loadNextcloudFolder(ncBrowserParent)}
+            >
+              Up
+            </Button>
+            <Code style={{ fontSize: '0.78rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {ncBrowserPath}
+            </Code>
+          </Group>
+          <Group gap="xs">
+            <Button
+              size="xs"
+              variant="light"
+              color="cyan"
+              loading={ncUploading}
+              leftSection={<IconCloudUpload size="0.85rem" />}
+              onClick={() => ncBrowserUploadInputRef.current?.click()}
+            >
+              Upload Here
+            </Button>
+            <ActionIcon
+              size="sm"
+              variant="subtle"
+              color="gray"
+              loading={ncBrowserLoading}
+              onClick={() => loadNextcloudFolder(ncBrowserPath)}
+              title="Refresh folder"
+            >
+              <IconRefresh size="0.9rem" />
+            </ActionIcon>
+          </Group>
+        </Group>
+
+        {ncBrowserError && (
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size="1rem" />}>
+            <Text size="xs">{ncBrowserError}</Text>
+          </Alert>
+        )}
+
+        <ScrollArea.Autosize mah={380}>
+          {ncBrowserLoading ? (
+            <Text size="sm" c="dimmed" ta="center" py="xl">Loading Nextcloud folder...</Text>
+          ) : ncBrowserItems.length === 0 ? (
+            <Text size="sm" c="dimmed" ta="center" py="xl">
+              This folder is empty. Click <strong>Upload Here</strong> to add a file.
+            </Text>
+          ) : (
+            <Stack gap={4}>
+              {ncBrowserItems.map((item) => {
+                const isImg = (item.content_type || '').startsWith('image/');
+                return (
+                  <Paper
+                    key={item.path}
+                    p="xs"
+                    withBorder
+                    style={{
+                      backgroundColor: 'var(--app-bg-elevated)',
+                      borderColor: 'var(--app-border-subtle)',
+                      cursor: item.is_dir ? 'pointer' : 'default'
+                    }}
+                    onClick={() => {
+                      if (item.is_dir) loadNextcloudFolder(item.path);
+                    }}
+                  >
+                    <Group justify="space-between" wrap="nowrap" gap="xs">
+                      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                        <ThemeIcon size="sm" variant="light" color={item.is_dir ? 'yellow' : isImg ? 'teal' : 'cyan'}>
+                          {item.is_dir ? <IconFolder size="0.9rem" /> : isImg ? <IconPhoto size="0.9rem" /> : <IconFile size="0.9rem" />}
+                        </ThemeIcon>
+                        <Box style={{ minWidth: 0, flex: 1 }}>
+                          <Text size="sm" fw={500} truncate>{item.name}</Text>
+                          <Text size="xs" c="dimmed" truncate>
+                            {item.is_dir ? 'Folder' : formatFileSize(item.size)}
+                            {item.last_modified ? ` · ${item.last_modified}` : ''}
+                          </Text>
+                        </Box>
+                      </Group>
+                      <Group gap={4} wrap="nowrap" onClick={(e) => e.stopPropagation()}>
+                        {item.is_dir ? (
+                          <Button size="compact-xs" variant="subtle" onClick={() => loadNextcloudFolder(item.path)}>
+                            Open
+                          </Button>
+                        ) : (
+                          <>
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color="teal"
+                              title="Preview file"
+                              onClick={() => openNextcloudPreview(item.path, item.url, item.name)}
+                            >
+                              <IconEye size="0.95rem" />
+                            </ActionIcon>
+                            {ncBrowserMode === 'select_tx' && (
+                              <Button
+                                size="compact-xs"
+                                color="cyan"
+                                onClick={() => {
+                                  setForm(prev => ({
+                                    ...prev,
+                                    nextcloud_file_path: item.path,
+                                    nextcloud_file_url: item.url || ''
+                                  }));
+                                  setNcBrowserOpen(false);
+                                }}
+                              >
+                                Select
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </Group>
+                    </Group>
+                  </Paper>
+                );
+              })}
+            </Stack>
+          )}
+        </ScrollArea.Autosize>
+      </Stack>
+    </Modal>
+
+    {/* Nextcloud Authenticated Inline Receipt Preview Modal */}
+    <Modal
+      opened={ncPreviewOpen}
+      onClose={closeNextcloudPreview}
+      title={
+        <Group gap="xs" wrap="nowrap">
+          <ThemeIcon variant="light" color="teal" size="sm">
+            <IconPaperclip size="0.9rem" />
+          </ThemeIcon>
+          <Text fw={700} size="sm" truncate>{ncPreviewFile?.name || 'Receipt Preview'}</Text>
+        </Group>
+      }
+      size="xl"
+      centered
+    >
+      <Stack gap="sm">
+        {ncPreviewLoading ? (
+          <Text size="sm" c="dimmed" ta="center" py="xl">Fetching file securely from Nextcloud...</Text>
+        ) : ncPreviewError ? (
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size="1rem" />}>
+            <Text size="xs">{ncPreviewError}</Text>
+          </Alert>
+        ) : ncPreviewFile?.blobUrl ? (
+          <>
+            {(ncPreviewFile.contentType || '').startsWith('image/') ? (
+              <Box style={{ textAlign: 'center', maxHeight: '65vh', overflow: 'auto' }}>
+                <img
+                  src={ncPreviewFile.blobUrl}
+                  alt={ncPreviewFile.name}
+                  style={{ maxWidth: '100%', maxHeight: '62vh', borderRadius: 8, objectFit: 'contain' }}
+                />
+              </Box>
+            ) : (ncPreviewFile.contentType || '').includes('pdf') ? (
+              <iframe
+                src={ncPreviewFile.blobUrl}
+                title={ncPreviewFile.name}
+                style={{ width: '100%', height: '65vh', border: '1px solid var(--app-border)', borderRadius: 8 }}
+              />
+            ) : (
+              <Paper p="lg" withBorder ta="center" style={{ backgroundColor: 'var(--app-bg-elevated)' }}>
+                <Text size="sm" fw={600}>{ncPreviewFile.name}</Text>
+                <Text size="xs" c="dimmed" mt={4}>
+                  Inline preview is not available for {ncPreviewFile.contentType || 'this file type'}. Click Download below to view it.
+                </Text>
+              </Paper>
+            )}
+            <Group justify="space-between" wrap="wrap" gap="xs">
+              <Code style={{ fontSize: '0.72rem' }}>{ncPreviewFile.path}</Code>
+              <Group gap="xs">
+                <Button
+                  size="xs"
+                  variant="light"
+                  color="teal"
+                  component="a"
+                  href={ncPreviewFile.blobUrl}
+                  download={ncPreviewFile.name}
+                  leftSection={<IconDownload size="0.85rem" />}
+                >
+                  Download
+                </Button>
+                {ncPreviewFile.url && (
+                  <Button
+                    size="xs"
+                    variant="default"
+                    component="a"
+                    href={ncPreviewFile.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    leftSection={<IconExternalLink size="0.85rem" />}
+                  >
+                    Open in Nextcloud
+                  </Button>
+                )}
+              </Group>
+            </Group>
+          </>
+        ) : null}
+      </Stack>
+    </Modal>
     </>
   );
 }

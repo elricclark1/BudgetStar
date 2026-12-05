@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.5.4] - 2026-12-05
+
+Public release promoting the full **v2.5.1b–v2.5.3b** beta suite to all users, along with Dashboard customization, blank-by-default payment methods, Nextcloud Settings UX, and pre-release security hardening.
+
+### Highlights
+- **Customizable Dashboard Layout & Widgets**: Added **Settings → Display & Navigation → Dashboard Layout & Widgets** (plus a **Customize Dashboard** quick button on the Dashboard) so users can toggle and reorder KPI metric cards per mode (including **Workshop Tools & Equipment**, **Inventory Stock Count**, **Inventory Retail Value**, **Net Profit & Margin**, **Business Reserves**, **Pending Reimbursements**, **Employee Payouts**, **Transactions Logged**, **Monthly Subscriptions**, **Total Savings**, and **Total Asset Value**) and independently toggle Dashboard sections (including a new optional **Recent Transactions** quick list).
+- **Full Nextcloud WebDAV Integration (Promoted to All Users)**: Moved Nextcloud WebDAV configuration into **Settings → Data, Import & Backups** with a step-by-step setup guide, encrypted App Password storage at rest, live Connection Test & automatic folder creation, 1-click receipt uploads (up to 20 MB) & Nextcloud File Browser in **Log Transaction**, authenticated inline Receipt Preview Modal in the Transactions Log, and 1-click full JSON backups to Nextcloud.
+- **Inventory & Tools Full Filter & Sorter (Promoted to All Users)**: Collapsible **Filters** drawer, **Sort By** + direction toggle, clickable sortable column headers, **Inventory** tab rename, and blank-by-default Tool Category/Location dropdowns.
+- **Quick-Create & Auto-Link Workshop Tool on Business Expenses (Promoted to All Users)**: Link existing tools or create & link a new tool right inside Business Expense logging.
+- **Blank-by-Default Payment Methods**: Removed confusing hardcoded default payment methods for new users so they start blank with `+` add-on-the-fly in Log Transaction and Settings, while preserving all existing users' saved payment methods.
+- **Security & API Polish**: Hardened Nextcloud SSRF validation to block private RFC1918/Tailscale IPs in hosted multi-tenant mode (with `NEXTCLOUD_ALLOWED_HOSTS` / `NEXTCLOUD_ALLOW_PRIVATE_IPS` overrides), set FastAPI `root_path="/api"` so live `/api/docs` works cleanly behind nginx, migrated Pydantic schemas to `from_attributes = True`, fixed `'Operating Expenses'` → `'Operations'` category fallback, and bumped PWA Service Worker cache to `v2.5.4`.
+
+## [v2.5.3b] - 2026-12-05
+
+### Added
+- **Full Nextcloud WebDAV API Integration**:
+  - **Encrypted Credential Storage**: Added `GET/PUT/DELETE /nextcloud/config` backed by Fernet symmetric encryption at rest (tokens are never returned in API responses) plus SSRF-safe URL validation and path-traversal protection.
+  - **Live Connection Test & Auto-Folder Setup**: Added `POST /nextcloud/test` to verify Nextcloud URL, username, and App Password via WebDAV `PROPFIND`, detect Nextcloud server version, and automatically create the configured receipts folder via recursive `MKCOL`.
+  - **Direct Receipt Upload & File Browser**: Added `POST /nextcloud/upload` (up to 20 MB, with `client_max_body_size 25m` in nginx) and `GET /nextcloud/files` with a full Nextcloud File Browser modal and 1-click **Upload** / **Browse** buttons inside **Log Transaction** (in both Personal and Business modes).
+  - **Authenticated Inline Receipt Preview**: Added `GET /nextcloud/preview` (with safe inline/attachment MIME enforcement) and a **Receipt Preview Modal** so images and PDFs attached to transactions open securely right inside BudgetStar from the Transactions Log.
+  - **1-Click Cloud Backup to Nextcloud**: Added `POST /nextcloud/backup` and a **Backup Now to Nextcloud** button in Settings to save a full, restorable BudgetStar JSON backup directly into `{ReceiptsFolder}/Backups/`.
+
+## [v2.5.2b] - 2026-12-05
+
+### Added
+- **Inventory & Tools Full Filter & Sorter**: Added a collapsible **Filters** drawer (with active filter count badge and 1-click **Reset**), **Sort By** selector + Asc/Desc direction toggle, and clickable sortable table column headers to both **Inventory** and **Tools & Equipment** catalogs. Dynamic filter options (Category, Location, State/Channel, Tested Status, Item Type / Stock, Quantity, Low Stock, and Show Sold) are built strictly from items actually in your catalog with natural alphanumeric & numeric sorting (including Unit Margin `$`).
+
+### Changed
+- **Renamed "For Sale" Tab to "Inventory"**: Renamed the Business Mode sub-tab and catalog labels from **For Sale** to **Inventory** so build parts and supplies (cables, adapters, spare components) fit naturally alongside items listed for sale.
+- **Blank-by-Default Tool Dropdowns**: Removed pre-populated default lists for Tool Category and Tool Location so both start blank with a `+` button in `CreatableDropdown` to add options on demand.
+
+## [v2.5.1b] - 2026-12-05
+
+### Added
+- **Quick-Create & Auto-Link Workshop Tool on Business Expenses**: Added a **Link to Workshop Tool** selector and **New Tool** quick-creator right inside the **Log Business Transaction** drawer when logging or editing a Business Expense. Pre-fills Tool Name and Purchase Cost from the expense, creates and links the new tool in one step (either via **Create & Link Tool** or automatically on **Save Transaction**), and displays a teal **`Tool: <name>`** badge in the Transactions Log without double-incrementing tool quantity.
+
 ## [v2.5.0] - 2026-12-03
 
 Public release promoting the full **v2.4.5b–v2.4.9b** beta suite to all users, along with pre-release security, theme, and public-readiness polish.
