@@ -7476,7 +7476,7 @@ export default function App() {
                     <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
                       <Text size="xs" c="dimmed" fw={700}>NET CASH BALANCE</Text>
                       <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.netCashBalance >= 0 ? 'green.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
-                        {businessStats.netCashBalance >= 0 ? '+' : ''}${businessStats.netCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {businessStats.netCashBalance < 0 ? '-' : ''}${Math.abs(businessStats.netCashBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </Text>
                       <Text size="xs" c="dimmed">Gross cash on hand (Rev − Exp)</Text>
                     </Paper>
@@ -7498,7 +7498,7 @@ export default function App() {
                         )}
                       </Group>
                       <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.operatingCash >= 0 ? 'teal.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
-                        {businessStats.operatingCash >= 0 ? '+' : ''}${businessStats.operatingCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {businessStats.operatingCash < 0 ? '-' : ''}${Math.abs(businessStats.operatingCash).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </Text>
                       <Text size="xs" c="dimmed">
                         Net cash minus ${businessStats.totalReservesSaved.toFixed(2)} in savings
@@ -7605,7 +7605,7 @@ export default function App() {
                     <Paper key={cardId} p={{ base: 'sm', sm: 'md' }} withBorder style={cardStyle}>
                       <Text size="xs" c="dimmed" fw={700}>NET PROFIT</Text>
                       <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c={businessStats.netProfit >= 0 ? 'green.4' : 'red.4'} style={{ wordBreak: 'break-word' }}>
-                        {businessStats.netProfit >= 0 ? '+' : ''}${businessStats.netProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {businessStats.netProfit < 0 ? '-' : ''}${Math.abs(businessStats.netProfit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </Text>
                       <Text size="xs" c="dimmed">
                         {businessStats.revenue > 0 ? `${businessStats.profitMargin.toFixed(1)}% profit margin` : 'No revenue in period'}
