@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.5.6b] - 2026-12-06
+
+### Added
+- **Paste CSV / Plain Text Import & Live Preview Modal**: Added a **Paste CSV Text** button inside **Settings → AI, Prompts & Beta** (right next to the Bank Screenshot LLM prompt), **Settings → Data, Import & Backups**, and the **Transactions Log** toolbar so users can paste ChatGPT / Claude / Gemini plain-text CSV output directly without saving a `.csv` file first.
+  - **Smart LLM Output Cleanup**: Automatically strips markdown code fences (```` ```csv ... ``` ````) and ignores conversational intro/outro lines around the CSV block.
+  - **Live Preview Table & Row Selection**: Displays every parsed transaction (Date, Description, Category, Tag, Method, Stars/Pool, Amount) before importing, with individual row checkboxes and a **Load `.csv` File** option inside the same modal.
+  - **Duplicate Detection & Auto-Fill Rules**: Automatically flags likely duplicates matching existing transactions (same Date + Amount), auto-unchecks exact Date+Amount+Description matches so you don't double-import screenshots, and applies configured **Tag Conditions** automatically.
+  - **Strictly Additive**: Always appends checked transactions onto your existing ledger (never replaces data).
+- **Sidebar Category Filter**: Added a persistent **Categories** filter section to the sidebar with category color dots, multi-select checkboxes, a 1-click **`only`** isolate button, and **`All` / `Clear`** toggles.
+- **Friendly Ordinal Display Dates**: Formatted user-facing dates across tables, logs, history lists, date pickers, and CSV previews as friendly ordinal dates (e.g., `Dec 5th 2026`), while keeping database storage, API payloads, chronological sorting, and CSV exports strictly `YYYY-MM-DD`.
+
+### Changed & Fixed
+- **Continuous Transactions Log**: Removed 20-row pagination and the `"Showing X–Y of Z"` status bar so the Transactions / Purchase Log renders as one continuous scrollable list.
+- **CSV Import/Export & Filter Audit Fixes**: Normalized parsed CSV dates to `YYYY-MM-DD`, added the `Tag` column to CSV export/import, switched CSV downloads to reliable `Blob` exports, automatically applied **Tag Conditions** during direct `.csv` file uploads as well as Paste CSV previews, prevented `Clear` from snapping back to all-selected filters, and auto-reset the Tag filter when switching between Personal and Business modes.
+- **Averages & Trends / Income / Savings Consistency & Tab Cleanup**:
+  - Moved **Monthly Savings vs. Spending** out of **Averages & Trends** into the Personal **Savings** tab alongside a new 3-KPI savings summary strip (Total Saved, Avg Monthly Saved, Savings Rate).
+  - Refocused Personal **Averages & Trends** on **Monthly Spending & Rolling Average** and **Category Necessity & Consistency** (or **Category Monthly Averages** when necessity ratings are hidden), fixed Business **Averages & Trends** chart axes/tooltips, and renamed the Business breakdown section to **Budget Pool & Category Profit/Spend Breakdown**.
+  - Unified income/sale detection (`sales revenue`, `sales / revenue`, `income`, `transaction_type === 'sale'`), excluded internal transfers, honored `incomeTrackingMode === 'none'` (returning `$0` rather than fabricating manual income), and applied sidebar Payment Method, Tag, and Category filters consistently across Averages, Trends, Income, and Savings.
+  - Added **Monthly Income vs. Spending Comparison** (now available in Manual mode as well as Tithing mode) and Personal **Income Breakdown** to **Income & Cashflow**, plus a **Business Bank Savings Checkpoints History** table to Business **Savings**.
+
+## [v2.5.5b] - 2026-12-06
+
+### Added
+- **Transaction Tags (Sub-Categories)**: Added a blank-by-default **Tag (Sub-Category)** `CreatableDropdown` (`+` add-on-the-fly) to **Log Transaction** (Personal & Business modes), clickable `#Tag` badges in the **Transactions Log**, tag search, and a Tag filter selector.
+- **Tag Conditions (Auto-Fill Rules)**: Added a **Tags & Conditions (Auto-Fill Rules)** manager in **Settings → Categories, Accounts & People** so users can define rules like *"If Tag is `MTG` → Category: `Fun`, `3★`"* (or Budget Pool in Business Mode, plus optional Payment Method) that automatically apply while logging a transaction.
+
 ## [v2.5.4] - 2026-12-05
 
 Public release promoting the full **v2.5.1b–v2.5.3b** beta suite to all users, along with Dashboard customization, blank-by-default payment methods, Nextcloud Settings UX, and pre-release security hardening.

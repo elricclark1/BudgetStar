@@ -294,7 +294,7 @@ def get_user_settings(
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.5.4",
+            "activeVersion": "2.5.6b" if beta_eligible else "2.5.4",
         }
     try:
         data = json.loads(setting.settings_json)
@@ -314,13 +314,13 @@ def get_user_settings(
         else:
             if "betaEnabled" not in data:
                 data["betaEnabled"] = True
-            data["activeVersion"] = "2.5.4"
+            data["activeVersion"] = "2.5.6b" if data["betaEnabled"] else "2.5.4"
         return data
     except Exception:
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.5.4",
+            "activeVersion": "2.5.6b" if beta_eligible else "2.5.4",
         }
 
 @app.put("/settings/")

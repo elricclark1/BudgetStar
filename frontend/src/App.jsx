@@ -42,7 +42,6 @@ import {
   Code,
   Accordion,
   Alert,
-  Pagination,
   Switch,
   Tooltip as MantineTooltip,
   useMantineColorScheme
@@ -109,6 +108,7 @@ import {
   IconChartPie,
   IconBox,
   IconTool,
+  IconTag,
   IconEye,
   IconEyeOff,
   IconHeart
@@ -119,10 +119,12 @@ import dayjs from 'dayjs'
 import 'dayjs/locale/en'
 import isBetween from 'dayjs/plugin/isBetween'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
+import advancedFormat from 'dayjs/plugin/advancedFormat'
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, LabelList, ReferenceLine } from 'recharts'
 
 dayjs.extend(isBetween)
 dayjs.extend(customParseFormat)
+dayjs.extend(advancedFormat)
 
 const CATEGORY_COLORS = {
   'Groceries': '#10B981',      // Green
@@ -205,13 +207,14 @@ const parseLocalDate = (val) => {
   if (isoMatch) {
     return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]), 12, 0, 0);
   }
-  for (const fmt of ['MMMM D, YYYY', 'MMM D, YYYY', 'MM/DD/YYYY', 'M/D/YYYY', 'YYYY/MM/DD']) {
-    const parsed = dayjs(s, fmt, true);
+  const cleanStr = s.replace(/\b(\d{1,2})(st|nd|rd|th)\b/gi, '$1');
+  for (const fmt of ['MMMM D, YYYY', 'MMM D, YYYY', 'MMM D YYYY', 'MMMM D YYYY', 'MM/DD/YYYY', 'M/D/YYYY', 'YYYY/MM/DD']) {
+    const parsed = dayjs(cleanStr, fmt, true);
     if (parsed.isValid()) {
       return new Date(parsed.year(), parsed.month(), parsed.date(), 12, 0, 0);
     }
   }
-  const fallback = dayjs(s);
+  const fallback = dayjs(cleanStr);
   return fallback.isValid()
     ? new Date(fallback.year(), fallback.month(), fallback.date(), 12, 0, 0)
     : null;
@@ -223,6 +226,13 @@ const formatLocalDate = (val) => {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+};
+
+const formatDisplayDate = (val) => {
+  if (!val) return '—';
+  const d = parseLocalDate(val);
+  if (!d) return String(val);
+  return dayjs(d).format('MMM Do YYYY');
 };
 
 const WEEKDAY_TOKENS = [
@@ -364,8 +374,8 @@ const getDefaultNecessityForCategory = (categoryName, customMap = null) => {
 };
 
 const STABLE_VERSION = '2.5.4';
-const BETA_VERSION = '2.5.4';
-const APP_VERSION = STABLE_VERSION;
+const BETA_VERSION = '2.5.6b';
+const APP_VERSION = BETA_VERSION;
 
 // Allowlist of Clerk account emails that have access to the Beta channel (v2.4.3b)
 const BETA_ALLOWED_EMAILS = [
@@ -660,29 +670,36 @@ const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, per
   );
 };
 
-const CustomMonthlyTooltip = ({ active, payload, label }) => {
+const CustomMonthlyTooltip = ({ active, payload, label, isBusinessMode = false }) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
-    const gross = data.GrossIncome || 0;
-    const net = data.NetIncome || 0;
+    const displayLabel = data.label || label;
+    const net = data.NetIncome ?? data.GrossIncome ?? 0;
     const spend = data.TotalSpending || 0;
+    const savings = data.Savings ?? (net - spend);
     const spendingRatio = net > 0 ? (spend / net) * 100 : 0;
 
     return (
       <Paper p="sm" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border-strong)' }}>
-        <Text size="xs" fw={700} c="dimmed" mb={4}>{label}</Text>
+        <Text size="xs" fw={700} c="dimmed" mb={4}>{displayLabel}</Text>
         <Stack gap={2}>
           <Group justify="space-between" gap="lg">
-            <Text size="xs" c="green.4">Income:</Text>
-            <Text size="xs" fw={600} c="green.4">${gross.toLocaleString(undefined, {minimumFractionDigits: 2})}</Text>
+            <Text size="xs" c="green.4">{isBusinessMode ? 'Revenue:' : 'Net Income:'}</Text>
+            <Text size="xs" fw={600} c="green.4">${net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
           </Group>
           <Group justify="space-between" gap="lg">
-            <Text size="xs" c="red.4">Total Spending:</Text>
-            <Text size="xs" fw={600} c="red.4">${spend.toLocaleString(undefined, {minimumFractionDigits: 2})}</Text>
+            <Text size="xs" c="red.4">{isBusinessMode ? 'Total Spend & COGS:' : 'Total Spending:'}</Text>
+            <Text size="xs" fw={600} c="red.4">${spend.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
+          </Group>
+          <Group justify="space-between" gap="lg">
+            <Text size="xs" c={savings >= 0 ? 'teal.4' : 'red.4'}>{isBusinessMode ? 'Net Cashflow:' : 'Net Savings:'}</Text>
+            <Text size="xs" fw={600} c={savings >= 0 ? 'teal.4' : 'red.4'}>
+              {savings < 0 ? '-' : ''}${Math.abs(savings).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </Text>
           </Group>
           <Divider my={4} color="var(--app-border)" />
           <Group justify="space-between" gap="lg">
-            <Text size="xs" fw={700}>Spend / Income Ratio:</Text>
+            <Text size="xs" fw={700}>{isBusinessMode ? 'Spend / Revenue Ratio:' : 'Spend / Income Ratio:'}</Text>
             <Text size="xs" fw={700} c={spendingRatio <= 100 ? "green.4" : "red.4"}>
               {spendingRatio.toFixed(1)}%
             </Text>
@@ -905,6 +922,12 @@ export default function App() {
   const ncBrowserUploadInputRef = useRef(null)
   const ncProductUploadInputRef = useRef(null)
   const ncToolUploadInputRef = useRef(null)
+  const csvModalFileInputRef = useRef(null)
+  const [csvPasteModalOpen, setCsvPasteModalOpen] = useState(false)
+  const [csvPasteText, setCsvPasteText] = useState('')
+  const [csvPasteSelectedKeys, setCsvPasteSelectedKeys] = useState({})
+  const [csvPasteImporting, setCsvPasteImporting] = useState(false)
+  const [csvPasteResult, setCsvPasteResult] = useState(null)
   const [invSearch, setInvSearch] = useState('')
   const [invLowStockOnly, setInvLowStockOnly] = useState(false)
   const [invShowSold, setInvShowSold] = useState(false)
@@ -947,8 +970,6 @@ export default function App() {
   const [selectedUser, setSelectedUser] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery] = useDebouncedValue(searchQuery, 250);
-  const [activePage, setActivePage] = useState(1);
-  const PAGE_SIZE = 50;
   const previousPeriodRef = useRef(null);
   const lastClickRef = useRef({ key: null, time: 0 });
   const [isUpdating, setIsUpdating] = useState(false);
@@ -1129,7 +1150,10 @@ export default function App() {
     accentColorHex: '#7AA2C4',
     businessDashboardCards: DEFAULT_BUSINESS_DASHBOARD_CARDS,
     personalDashboardCards: DEFAULT_PERSONAL_DASHBOARD_CARDS,
-    dashboardSections: { ...DEFAULT_DASHBOARD_SECTIONS }
+    dashboardSections: { ...DEFAULT_DASHBOARD_SECTIONS },
+    customTags: [],
+    businessTags: [],
+    tagConditions: []
   };
 
   const sanitizeSettings = (raw, base = DEFAULT_SETTINGS_OBJ) => {
@@ -1193,7 +1217,7 @@ export default function App() {
     merged.hiddenTabs = Array.from(new Set(
       rawHidden.filter(id => validSet.has(id) && id !== 'dashboard' && id !== 'settings')
     ));
-    ['paymentMethods', 'businessPaymentMethods', 'sourceLocations', 'inventoryCategories', 'toolCategories', 'toolLocations', 'businessLocations', 'businessVendors', 'businessSources'].forEach(key => {
+    ['paymentMethods', 'businessPaymentMethods', 'customTags', 'businessTags', 'sourceLocations', 'inventoryCategories', 'toolCategories', 'toolLocations', 'businessLocations', 'businessVendors', 'businessSources'].forEach(key => {
       if (!Array.isArray(merged[key])) {
         merged[key] = DEFAULT_SETTINGS_OBJ[key];
       } else {
@@ -1231,6 +1255,21 @@ export default function App() {
       ...DEFAULT_DASHBOARD_SECTIONS,
       ...(merged.dashboardSections && typeof merged.dashboardSections === 'object' ? merged.dashboardSections : {})
     };
+    if (!Array.isArray(merged.tagConditions)) {
+      merged.tagConditions = [];
+    } else {
+      merged.tagConditions = merged.tagConditions
+        .filter(r => r && typeof r === 'object' && String(r.tag || '').trim())
+        .map(r => ({
+          id: r.id || `cond_${Math.random().toString(36).slice(2, 9)}`,
+          scope: r.scope === 'business' ? 'business' : 'personal',
+          tag: String(r.tag).trim(),
+          category: r.category ? String(r.category).trim() : '',
+          necessity: r.necessity !== '' && r.necessity !== null && r.necessity !== undefined ? Number(r.necessity) : '',
+          department: r.department ? String(r.department).trim() : '',
+          method: r.method ? String(r.method).trim() : ''
+        }));
+    }
     merged.accentColor = normalizeAccentId(merged.accentColor);
     const matchedAccent = ACCENT_OPTIONS.find(a => a.id === merged.accentColor) || ACCENT_OPTIONS[0];
     merged.accentColorHex = merged.theme === 'light' ? matchedAccent.lightColor : matchedAccent.color;
@@ -1306,11 +1345,18 @@ export default function App() {
     return lower === 'tithing' || lower === 'giving';
   };
 
+  const isIncomeOrSale = (t) => {
+    if (!t) return false;
+    const catLower = (t.category || '').toLowerCase().trim();
+    const txType = (t.transaction_type || '').toLowerCase().trim();
+    return txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue' || catLower === 'sales revenue';
+  };
+
   const isNonExpenseIncome = (t) => {
     if (!t) return false;
     const catLower = (t.category || '').toLowerCase().trim();
     const txType = (t.transaction_type || '').toLowerCase().trim();
-    if (catLower === 'income' || catLower === 'sales / revenue' || txType === 'sale') return true;
+    if (isIncomeOrSale(t)) return true;
     if (txType === 'transfer' || catLower === 'internal transfer') return true;
     if (!isBusinessMode && settings.tithingEnabled && isTithingCategory(t.category)) return true;
     return false;
@@ -1646,7 +1692,7 @@ export default function App() {
           items[index] = { ...items[index], ...payload, id };
         }
       } else {
-        const newItem = { ...payload, id: Date.now() * 1000 + Math.floor(Math.random() * 1000) };
+        const newItem = { ...payload, id: Date.now() * 1000 + Math.floor(Math.random() * 1000) + items.length };
         items.unshift(newItem);
       }
       setLocalData(localStorageKey, items);
@@ -1707,6 +1753,19 @@ export default function App() {
   const [endDate, setEndDate] = useState(null);
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [selectedMethods, setSelectedMethods] = useState([]);
+  const filtersInitializedRef = useRef(false);
+  const [selectedTag, setSelectedTag] = useState('all');
+  useEffect(() => {
+    setSelectedTag('all');
+  }, [ledgerScope]);
+  const [appliedTagRuleNotice, setAppliedTagRuleNotice] = useState('');
+  const [conditionForm, setConditionForm] = useState({
+    tag: '',
+    category: '',
+    necessity: '',
+    department: '',
+    method: ''
+  });
 
   // Active Month Key helper (returns 'YYYY-MM' if current period represents a single month, else null)
   const getActiveMonthKey = () => {
@@ -2413,6 +2472,8 @@ export default function App() {
   };
 
   const initializeFilters = (data) => {
+    if (filtersInitializedRef.current) return;
+    filtersInitializedRef.current = true;
     if (selectedCategories.length === 0) {
       const dbCats = data.map(t => t.category);
       const staticCats = Object.keys(CATEGORY_COLORS);
@@ -2970,6 +3031,7 @@ export default function App() {
   };
 
   const resetTransactionFormState = () => {
+    setAppliedTagRuleNotice('');
     setForm({
       date: new Date(),
       description: '',
@@ -3922,36 +3984,64 @@ export default function App() {
   };
 
   // CSV Export & Import Handlers
+  const csvEscape = (val) => {
+    const str = val === null || val === undefined ? '' : String(val);
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const normalizeCsvDate = (raw) => {
+    const s = (raw || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const slashYMD = s.match(/^(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})/);
+    if (slashYMD) {
+      return `${slashYMD[1]}-${slashYMD[2].padStart(2, '0')}-${slashYMD[3].padStart(2, '0')}`;
+    }
+    const mdy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    if (mdy) {
+      const yr = mdy[3].length === 2 ? `20${mdy[3]}` : mdy[3];
+      return `${yr}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
+    }
+    const parsed = dayjs(s);
+    return parsed.isValid() ? parsed.format('YYYY-MM-DD') : '';
+  };
+
   const handleExportCSV = () => {
     if (scopedTransactions.length === 0) return alert("No transactions in current ledger to export.");
-    const headers = ["Date", "Scope", "Type", "Description", "Amount", "Category", "Department", "ToParty", "FromParty", "Customer", "InvoiceRef", "Method", "User", "Necessity", "Notes", "Reimbursed", "ReimbursementAmount"];
+    const headers = ["Date", "Scope", "Type", "Description", "Amount", "Category", "Tag", "Department", "ToParty", "FromParty", "Customer", "InvoiceRef", "Method", "User", "Necessity", "Notes", "Reimbursed", "ReimbursementAmount"];
     const rows = scopedTransactions.map(t => [
-      t.date,
-      t.ledger_scope || 'personal',
-      t.transaction_type || 'expense',
-      `"${(t.description || '').replace(/"/g, '""')}"`,
+      csvEscape(t.date),
+      csvEscape(t.ledger_scope || 'personal'),
+      csvEscape(t.transaction_type || 'expense'),
+      csvEscape(t.description || ''),
       t.amount,
-      t.category,
-      t.department || '',
-      `"${(t.to_party || '').replace(/"/g, '""')}"`,
-      `"${(t.from_party || '').replace(/"/g, '""')}"`,
-      `"${(t.customer || '').replace(/"/g, '""')}"`,
-      `"${(t.invoice_ref || '').replace(/"/g, '""')}"`,
-      t.method,
-      t.user || 'User 1',
-      t.necessity,
-      `"${(t.notes || '').replace(/"/g, '""')}"`,
+      csvEscape(t.category || ''),
+      csvEscape(t.tag || ''),
+      csvEscape(t.department || ''),
+      csvEscape(t.to_party || ''),
+      csvEscape(t.from_party || ''),
+      csvEscape(t.customer || ''),
+      csvEscape(t.invoice_ref || ''),
+      csvEscape(t.method || ''),
+      csvEscape(t.user || 'User 1'),
+      t.necessity ?? 3,
+      csvEscape(t.notes || ''),
       t.is_reimbursed ? 1 : 0,
       t.reimbursement_amount || 0
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvStr = [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    const blob = new Blob([csvStr], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", `budgetstar_${ledgerScope}_transactions_${dayjs().format('YYYY-MM-DD')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const parseCsvLine = (line) => {
@@ -3984,12 +4074,12 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
-        const text = event.target.result;
+        const text = String(event.target.result || '').replace(/^\uFEFF/, '');
         const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
         if (lines.length <= 1) return alert("CSV file appears to be empty.");
 
         const rawHeaders = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
-        const hasNamedHeaders = rawHeaders.includes('date') && rawHeaders.includes('description') && rawHeaders.includes('amount');
+        const hasNamedHeaders = rawHeaders.includes('date') && (rawHeaders.includes('description') || rawHeaders.includes('memo') || rawHeaders.includes('merchant')) && rawHeaders.includes('amount');
         const col = (nameList, fallbackIdx) => {
           if (!hasNamedHeaders) return fallbackIdx;
           for (const name of nameList) {
@@ -3999,7 +4089,13 @@ export default function App() {
           return -1;
         };
 
+        const defaultImportMethod = isBusinessMode
+          ? (settings.businessPaymentMethods?.[0] || '')
+          : (settings.paymentMethods?.[0] || '');
+
         let imported = 0;
+        let skipped = 0;
+        const rowErrors = [];
         for (let i = 1; i < lines.length; i++) {
           const parts = parseCsvLine(lines[i]);
           const getVal = (nameList, fallbackIdx, defVal = '') => {
@@ -4007,51 +4103,338 @@ export default function App() {
             return (idx >= 0 && idx < parts.length && parts[idx] !== '') ? parts[idx] : defVal;
           };
 
-          const dateVal = getVal(['date'], 0);
+          const rawDateVal = getVal(['date'], 0);
+          const dateVal = normalizeCsvDate(rawDateVal);
           const descVal = getVal(['description', 'memo', 'merchant'], 1);
           const amtRaw = getVal(['amount'], 2).replace(/[$,\s]/g, '');
           const parsedAmt = parseFloat(amtRaw);
 
-          if (dateVal && descVal && !isNaN(parsedAmt)) {
-            const categoryVal = getVal(['category'], 3, 'Miscellaneous');
-            const explicitType = getVal(['type', 'transactiontype'], -1, '').toLowerCase();
-            const catLower = categoryVal.toLowerCase();
-            const txType = explicitType || ((catLower === 'income' || catLower === 'sales / revenue') ? 'sale' : 'expense');
-            const reimbRaw = getVal(['reimbursed', 'isreimbursed'], 8, '0').toLowerCase();
-            const rowScope = getVal(['scope', 'ledgerscope'], -1, ledgerScope);
+          if (!dateVal || !descVal || isNaN(parsedAmt)) {
+            skipped++;
+            continue;
+          }
 
-            const payload = {
-              date: dateVal,
-              description: descVal,
-              amount: Math.abs(parsedAmt),
-              category: categoryVal,
-              transaction_type: txType,
-              department: getVal(['department'], -1, '') || null,
-              to_party: getVal(['toparty'], -1, '') || null,
-              from_party: getVal(['fromparty'], -1, '') || null,
-              customer: getVal(['customer'], -1, '') || null,
-              invoice_ref: getVal(['invoiceref'], -1, '') || null,
-              method: getVal(['method', 'paymentmethod', 'account'], 4, settings.paymentMethods?.[0] || ''),
-              user: getVal(['user', 'member'], 5, settings.users?.[0]?.name || 'User 1'),
-              necessity: parseInt(getVal(['necessity', 'rating'], 6, ''), 10) || getDefaultNecessityForCategory(categoryVal, settings.categoryNecessityDefaults),
-              notes: getVal(['notes', 'note'], 7, '') || null,
-              is_reimbursed: reimbRaw === '1' || reimbRaw === 'true' || reimbRaw === 'yes',
-              reimbursement_amount: parseFloat(getVal(['reimbursementamount'], 9, '0').replace(/[$,\s]/g, '')) || 0,
-              ledger_scope: rowScope || ledgerScope
-            };
+          let categoryVal = getVal(['category'], 3, '');
+          const tagVal = getVal(['tag', 'tags', 'subcategory'], -1, '') || '';
+          const explicitType = getVal(['type', 'transactiontype'], -1, '').toLowerCase();
+          const reimbRaw = getVal(['reimbursed', 'isreimbursed'], 8, '0').toLowerCase();
+          const rowScopeRaw = (getVal(['scope', 'ledgerscope'], -1, ledgerScope) || ledgerScope).toLowerCase();
+          const rowScope = rowScopeRaw === 'business' ? 'business' : 'personal';
+          let deptVal = getVal(['department', 'pool', 'budgetpool'], -1, '') || null;
+          let methodVal = getVal(['method', 'paymentmethod', 'account'], 4, '');
+          let necessityVal = parseInt(getVal(['necessity', 'rating'], 6, ''), 10);
+
+          // Apply matching Tag Condition (Auto-Fill Rule) if tag matches
+          if (tagVal && Array.isArray(settings.tagConditions)) {
+            const rule = settings.tagConditions.find(
+              r => (r.scope || 'personal') === rowScope && (r.tag || '').trim().toLowerCase() === tagVal.trim().toLowerCase()
+            );
+            if (rule) {
+              if (rule.category && (!categoryVal || ['miscellaneous', 'other'].includes(categoryVal.toLowerCase()))) {
+                categoryVal = rule.category;
+              }
+              if (rowScope === 'personal' && rule.necessity !== '' && rule.necessity !== null && rule.necessity !== undefined && (isNaN(necessityVal) || necessityVal <= 0)) {
+                necessityVal = Math.min(5, Math.max(1, Number(rule.necessity)));
+              }
+              if (rowScope === 'business' && rule.department && !deptVal) {
+                deptVal = rule.department;
+              }
+              if (rule.method && !methodVal) {
+                methodVal = rule.method;
+              }
+            }
+          }
+
+          if (!categoryVal) {
+            categoryVal = rowScope === 'business' ? 'Operations' : 'Other';
+          }
+          if (!methodVal) {
+            methodVal = defaultImportMethod;
+          }
+          if (isNaN(necessityVal) || necessityVal < 1 || necessityVal > 5) {
+            necessityVal = getDefaultNecessityForCategory(categoryVal, settings.categoryNecessityDefaults);
+          }
+
+          const catLower = categoryVal.toLowerCase();
+          const txType = explicitType || ((catLower === 'income' || catLower === 'sales / revenue' || catLower === 'sales revenue') ? 'sale' : 'expense');
+
+          const payload = {
+            date: dateVal,
+            description: descVal,
+            amount: Math.abs(parsedAmt),
+            category: categoryVal,
+            tag: tagVal || null,
+            transaction_type: txType,
+            department: deptVal,
+            to_party: getVal(['toparty', 'vendor', 'payee'], -1, '') || null,
+            from_party: getVal(['fromparty'], -1, '') || null,
+            customer: getVal(['customer', 'client'], -1, '') || null,
+            invoice_ref: getVal(['invoiceref', 'invoice'], -1, '') || null,
+            method: methodVal,
+            user: getVal(['user', 'member'], 5, settings.users?.[0]?.name || 'User 1'),
+            necessity: necessityVal,
+            notes: getVal(['notes', 'note'], 7, '') || null,
+            is_reimbursed: reimbRaw === '1' || reimbRaw === 'true' || reimbRaw === 'yes',
+            reimbursement_amount: parseFloat(getVal(['reimbursementamount'], 9, '0').replace(/[$,\s]/g, '')) || 0,
+            ledger_scope: rowScope
+          };
+          try {
             await performSave('transactions', 'budgetstar_transactions', payload);
             imported++;
+          } catch (rowErr) {
+            skipped++;
+            rowErrors.push(`Row ${i + 1}: ${rowErr.response?.data?.detail || rowErr.message}`);
           }
         }
-        alert(`Successfully imported ${imported} transactions!`);
-        fetchTransactions();
+        await fetchTransactions();
+        const summaryMsg = `Added ${imported} transaction${imported === 1 ? '' : 's'} (existing transactions were kept).`
+          + (skipped > 0 ? `\nSkipped ${skipped} invalid/failed row${skipped === 1 ? '' : 's'}.` : '')
+          + (rowErrors.length > 0 ? `\nFirst error: ${rowErrors[0]}` : '');
+        alert(summaryMsg);
       } catch (err) {
         console.error("CSV import error:", err);
-        alert("Failed to parse CSV file.");
+        alert("Failed to parse CSV file: " + (err.message || "Unknown error"));
       }
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  // Smart Plain-Text / LLM CSV Parser & Preview (v2.5.6b Beta)
+  const parseCsvTextForPreview = (rawText) => {
+    const cleaned = String(rawText || '').replace(/^\uFEFF/, '').trim();
+    if (!cleaned) return { rows: [], skippedCount: 0 };
+
+    // Extract markdown ```csv ... ``` or ``` ... ``` block if present
+    let csvBlock = cleaned;
+    const fenceMatch = cleaned.match(/```(?:csv|txt|text)?\s*\r?\n([\s\S]*?)```/i);
+    if (fenceMatch && fenceMatch[1] && fenceMatch[1].trim()) {
+      csvBlock = fenceMatch[1].trim();
+    }
+
+    const allLines = csvBlock
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l.length > 0 && !l.startsWith('```'));
+
+    if (allLines.length === 0) return { rows: [], skippedCount: 0 };
+
+    // Locate header line (skips conversational intro lines from ChatGPT/Claude/Gemini)
+    let headerIdx = -1;
+    let rawHeaders = [];
+    for (let i = 0; i < allLines.length; i++) {
+      const cols = parseCsvLine(allLines[i]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      if (cols.includes('date') && cols.includes('amount') && (cols.includes('description') || cols.includes('memo') || cols.includes('merchant'))) {
+        headerIdx = i;
+        rawHeaders = cols;
+        break;
+      }
+    }
+
+    const hasNamedHeaders = headerIdx !== -1;
+    const startIdx = hasNamedHeaders ? headerIdx + 1 : 0;
+    const col = (nameList, fallbackIdx) => {
+      if (!hasNamedHeaders) return fallbackIdx;
+      for (const name of nameList) {
+        const idx = rawHeaders.indexOf(name);
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+
+    const defaultImportMethod = isBusinessMode
+      ? (settings.businessPaymentMethods?.[0] || '')
+      : (settings.paymentMethods?.[0] || '');
+
+    const rows = [];
+    let skippedCount = 0;
+
+    for (let i = startIdx; i < allLines.length; i++) {
+      const parts = parseCsvLine(allLines[i]);
+      if (parts.length < 3) {
+        skippedCount++;
+        continue;
+      }
+      const getVal = (nameList, fallbackIdx, defVal = '') => {
+        const idx = col(nameList, fallbackIdx);
+        return (idx >= 0 && idx < parts.length && parts[idx] !== '') ? parts[idx] : defVal;
+      };
+
+      const rawDateVal = getVal(['date'], 0);
+      const dateVal = normalizeCsvDate(rawDateVal);
+      const descVal = getVal(['description', 'memo', 'merchant'], 1);
+      const amtRaw = getVal(['amount'], 2).replace(/[$,\s]/g, '');
+      const parsedAmt = parseFloat(amtRaw);
+
+      if (!dateVal || !descVal || isNaN(parsedAmt)) {
+        skippedCount++;
+        continue;
+      }
+
+      let categoryVal = getVal(['category'], 3, '');
+      const tagVal = getVal(['tag', 'tags', 'subcategory'], -1, '') || '';
+      const explicitType = getVal(['type', 'transactiontype'], -1, '').toLowerCase();
+      const rowScopeRaw = (getVal(['scope', 'ledgerscope'], -1, ledgerScope) || ledgerScope).toLowerCase();
+      const rowScope = rowScopeRaw === 'business' ? 'business' : 'personal';
+      let deptVal = getVal(['department', 'pool', 'budgetpool'], -1, '') || null;
+      let methodVal = getVal(['method', 'paymentmethod', 'account'], 4, '');
+      let necessityVal = parseInt(getVal(['necessity', 'rating'], 6, ''), 10);
+      let ruleApplied = false;
+
+      // Apply matching Tag Condition (Auto-Fill Rule) if tag matches
+      if (tagVal && Array.isArray(settings.tagConditions)) {
+        const rule = settings.tagConditions.find(
+          r => (r.scope || 'personal') === rowScope && (r.tag || '').trim().toLowerCase() === tagVal.trim().toLowerCase()
+        );
+        if (rule) {
+          if (rule.category && (!categoryVal || ['miscellaneous', 'other'].includes(categoryVal.toLowerCase()))) {
+            categoryVal = rule.category;
+            ruleApplied = true;
+          }
+          if (rowScope === 'personal' && rule.necessity !== '' && rule.necessity !== null && rule.necessity !== undefined && (isNaN(necessityVal) || necessityVal <= 0)) {
+            necessityVal = Math.min(5, Math.max(1, Number(rule.necessity)));
+            ruleApplied = true;
+          }
+          if (rowScope === 'business' && rule.department && !deptVal) {
+            deptVal = rule.department;
+            ruleApplied = true;
+          }
+          if (rule.method && !methodVal) {
+            methodVal = rule.method;
+            ruleApplied = true;
+          }
+        }
+      }
+
+      if (!categoryVal) {
+        categoryVal = rowScope === 'business' ? 'Operations' : 'Other';
+      }
+      if (!methodVal) {
+        methodVal = defaultImportMethod;
+      }
+      if (isNaN(necessityVal) || necessityVal < 1 || necessityVal > 5) {
+        necessityVal = getDefaultNecessityForCategory(categoryVal, settings.categoryNecessityDefaults);
+      }
+
+      const catLower = categoryVal.toLowerCase();
+      const txType = explicitType || ((catLower === 'income' || catLower === 'sales / revenue' || catLower === 'sales revenue') ? 'sale' : 'expense');
+      const reimbRaw = getVal(['reimbursed', 'isreimbursed'], 8, '0').toLowerCase();
+      const absAmt = Math.abs(parsedAmt);
+
+      // Duplicate check against existing transactions in the same scope
+      const descNorm = descVal.trim().toLowerCase();
+      let isPossibleDuplicate = false;
+      let isExactDuplicate = false;
+      for (const existing of transactions) {
+        if ((existing.ledger_scope || 'personal').toLowerCase() !== rowScope) continue;
+        if (existing.date === dateVal && Math.abs((Number(existing.amount) || 0) - absAmt) < 0.01) {
+          isPossibleDuplicate = true;
+          if ((existing.description || '').trim().toLowerCase() === descNorm) {
+            isExactDuplicate = true;
+            break;
+          }
+        }
+      }
+
+      rows.push({
+        key: `${i}_${dateVal}_${absAmt}_${descVal.slice(0, 20)}`,
+        lineNumber: i + 1,
+        isPossibleDuplicate,
+        isExactDuplicate,
+        ruleApplied,
+        payload: {
+          date: dateVal,
+          description: descVal,
+          amount: absAmt,
+          category: categoryVal,
+          tag: tagVal || null,
+          transaction_type: txType,
+          department: deptVal,
+          to_party: getVal(['toparty', 'vendor', 'payee'], -1, '') || null,
+          from_party: getVal(['fromparty'], -1, '') || null,
+          customer: getVal(['customer', 'client'], -1, '') || null,
+          invoice_ref: getVal(['invoiceref', 'invoice'], -1, '') || null,
+          method: methodVal,
+          user: getVal(['user', 'member'], 5, settings.users?.[0]?.name || 'User 1'),
+          necessity: necessityVal,
+          notes: getVal(['notes', 'note'], 7, '') || null,
+          is_reimbursed: reimbRaw === '1' || reimbRaw === 'true' || reimbRaw === 'yes',
+          reimbursement_amount: parseFloat(getVal(['reimbursementamount'], 9, '0').replace(/[$,\s]/g, '')) || 0,
+          ledger_scope: rowScope
+        }
+      });
+    }
+
+    return { rows, skippedCount };
+  };
+
+  const csvPastePreview = useMemo(
+    () => parseCsvTextForPreview(csvPasteText),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [csvPasteText, ledgerScope, isBusinessMode, transactions, settings.tagConditions, settings.paymentMethods, settings.businessPaymentMethods, settings.users, settings.categoryNecessityDefaults]
+  );
+
+  useEffect(() => {
+    const nextSel = {};
+    csvPastePreview.rows.forEach(r => {
+      nextSel[r.key] = !r.isExactDuplicate;
+    });
+    setCsvPasteSelectedKeys(nextSel);
+  }, [csvPastePreview]);
+
+  const openPasteCsvModal = () => {
+    setCsvPasteResult(null);
+    setCsvPasteModalOpen(true);
+  };
+
+  const handlePasteFromClipboard = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip) {
+        setCsvPasteText(clip);
+        setCsvPasteResult(null);
+      }
+    } catch {
+      setCsvPasteResult({ ok: false, message: 'Clipboard access was blocked by the browser. Press Ctrl+V / Cmd+V directly in the text box below.' });
+    }
+  };
+
+  const handleConfirmPasteCsvImport = async () => {
+    if (csvPasteImporting) return;
+    const selectedRows = csvPastePreview.rows.filter(r => csvPasteSelectedKeys[r.key]);
+    if (selectedRows.length === 0) return;
+
+    setCsvPasteImporting(true);
+    setCsvPasteResult(null);
+    let imported = 0;
+    let failed = 0;
+    let firstErr = '';
+
+    try {
+      for (const row of selectedRows) {
+        try {
+          await performSave('transactions', 'budgetstar_transactions', row.payload);
+          imported++;
+        } catch (err) {
+          failed++;
+          if (!firstErr) firstErr = err.response?.data?.detail || err.message;
+        }
+      }
+      await fetchTransactions();
+      if (failed === 0) {
+        setDemoNotice(`Added ${imported} transaction${imported === 1 ? '' : 's'} from pasted CSV (existing transactions kept).`);
+        setTimeout(() => setDemoNotice(null), 5000);
+        setCsvPasteText('');
+        setCsvPasteModalOpen(false);
+      } else {
+        setCsvPasteResult({
+          ok: imported > 0,
+          message: `Added ${imported} transaction${imported === 1 ? '' : 's'}, ${failed} failed. ${firstErr ? `First error: ${firstErr}` : ''}`
+        });
+      }
+    } finally {
+      setCsvPasteImporting(false);
+    }
   };
 
   // Full Backup & Restore Handlers (JSON: Configurations + Database Records)
@@ -4212,12 +4595,18 @@ export default function App() {
       result = result.filter(t => selectedMethods.includes(t.method));
     }
 
+    if (isBetaActive && selectedTag && selectedTag !== 'all') {
+      const targetTag = selectedTag.toLowerCase();
+      result = result.filter(t => (t.tag || '').trim().toLowerCase() === targetTag);
+    }
+
     if (debouncedSearchQuery.trim()) {
       const q = debouncedSearchQuery.toLowerCase().trim();
       result = result.filter(t => {
         return (
           (t.description || '').toLowerCase().includes(q) ||
           (t.category || '').toLowerCase().includes(q) ||
+          (t.tag || '').toLowerCase().includes(q) ||
           (t.method || '').toLowerCase().includes(q) ||
           (t.user || '').toLowerCase().includes(q) ||
           (t.notes || '').toLowerCase().includes(q) ||
@@ -4233,14 +4622,9 @@ export default function App() {
     }
 
     return result;
-  }, [scopedTransactions, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, debouncedSearchQuery, settings.users]);
+  }, [scopedTransactions, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, selectedTag, isBetaActive, debouncedSearchQuery, settings.users]);
 
-  // Reset pagination to page 1 whenever search, period, member, or filters change
-  useEffect(() => {
-    setActivePage(1);
-  }, [debouncedSearchQuery, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, ledgerScope]);
-
-  // Sorted and Paginated transactions for Purchase Log view
+  // Sorted transactions for Purchase Log view
   const sortedTransactions = useMemo(() => {
     return [...filteredTransactions].sort((a, b) => {
       const mult = sortConfig.direction === 'asc' ? 1 : -1;
@@ -4253,15 +4637,6 @@ export default function App() {
       return mult * a.date.localeCompare(b.date);
     });
   }, [filteredTransactions, sortConfig]);
-
-  const totalPages = useMemo(() => {
-    return Math.max(1, Math.ceil(sortedTransactions.length / PAGE_SIZE));
-  }, [sortedTransactions.length]);
-
-  const paginatedTransactions = useMemo(() => {
-    const start = (activePage - 1) * PAGE_SIZE;
-    return sortedTransactions.slice(start, start + PAGE_SIZE);
-  }, [sortedTransactions, activePage]);
 
   // Statistical calculations (Top 5 overview cards)
   const stats = useMemo(() => {
@@ -4412,7 +4787,7 @@ export default function App() {
       const fullAmt = t.amount || 0;
       const txType = (t.transaction_type || 'expense').toLowerCase();
       const catLower = (t.category || '').toLowerCase();
-      const isRevenue = txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue';
+      const isRevenue = isIncomeOrSale(t);
       const rawDept = (t.department || '').trim();
       const isAutoAllocatedRevenue = isRevenue && (!rawDept || rawDept === 'Auto-Allocated' || rawDept === 'Revenue (Auto-Allocated)');
       const dept = isAutoAllocatedRevenue ? 'Revenue (Auto-Allocated)' : (rawDept || t.category || 'Operations & Tools');
@@ -4428,7 +4803,7 @@ export default function App() {
         deptMap[dept] = { department: dept, salesCount: 0, expenseCount: 0, revenue: 0, spend: 0 };
       }
 
-      if (txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue') {
+      if (isRevenue) {
         revenue += fullAmt;
         salesCount += 1;
         deptMap[dept].salesCount += 1;
@@ -4486,7 +4861,7 @@ export default function App() {
         const toKey = matchPoolKey(t.department || t.to_party);
         if (fromKey) poolTransferOutMap[fromKey] = (poolTransferOutMap[fromKey] || 0) + amt;
         if (toKey) poolTransferInMap[toKey] = (poolTransferInMap[toKey] || 0) + amt;
-      } else if (txType !== 'sale' && catLower !== 'income' && catLower !== 'sales / revenue' && txType !== 'transfer') {
+      } else if (!isRevenue && txType !== 'transfer') {
         const matchedSpendKey = matchPoolKey(dept);
         if (matchedSpendKey) {
           poolSpendMap[matchedSpendKey] = (poolSpendMap[matchedSpendKey] || 0) + amt;
@@ -4622,11 +4997,23 @@ export default function App() {
     if (selectedUser && selectedUser !== 'All') {
       filteredForIncome = filteredForIncome.filter(t => (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === selectedUser.toLowerCase());
     }
+    if (selectedMethods.length > 0) {
+      filteredForIncome = filteredForIncome.filter(t => selectedMethods.includes(t.method));
+    }
+    if (isBetaActive && selectedTag && selectedTag !== 'all') {
+      const targetTag = selectedTag.toLowerCase();
+      filteredForIncome = filteredForIncome.filter(t => (t.tag || '').trim().toLowerCase() === targetTag);
+    }
+    filteredForIncome = filteredForIncome.filter(t => {
+      const txType = (t.transaction_type || '').toLowerCase().trim();
+      const catLower = (t.category || '').toLowerCase().trim();
+      return txType !== 'transfer' && catLower !== 'internal transfer';
+    });
 
     const tithingPct = 10;
     const tithingPaid = (!isBusinessMode && settings.tithingEnabled)
       ? filteredForIncome
-        .filter(t => t.category && (t.category.toLowerCase() === 'tithing' || t.category.toLowerCase() === 'giving'))
+        .filter(t => isTithingCategory(t.category))
         .reduce((acc, t) => acc + t.amount, 0)
       : 0;
 
@@ -4638,12 +5025,8 @@ export default function App() {
       grossIncome = tithingPaid * (100 / tithingPct);
       netIncome = grossIncome - tithingPaid;
     } else {
-      // Calculate income directly from logged Income or Sale transactions
       const loggedIncome = filteredForIncome
-        .filter(t => {
-          const cat = (t.category || '').toLowerCase();
-          return cat === 'income' || cat === 'sales / revenue' || t.transaction_type === 'sale';
-        })
+        .filter(t => isIncomeOrSale(t))
         .reduce((acc, t) => acc + t.amount, 0);
 
       const monthsSet = new Set(filteredForIncome.map(t => dayjs(t.date).format('YYYY-MM')));
@@ -4654,15 +5037,14 @@ export default function App() {
     }
 
     const totalSpent = filteredForIncome
-      .filter(t => !isNonExpenseIncome(t))
+      .filter(t => {
+        if (isNonExpenseIncome(t)) return false;
+        if (selectedCategories.length > 0 && !selectedCategories.includes(t.category)) return false;
+        return true;
+      })
       .reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0);
 
-    const livingSpent = (!isBusinessMode && settings.tithingEnabled)
-      ? filteredForIncome
-        .filter(t => !isNonExpenseIncome(t))
-        .reduce((acc, t) => acc + (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0))), 0)
-      : totalSpent;
-
+    const livingSpent = totalSpent;
     const netSavings = netIncome - livingSpent;
     const incomeBase = (!isBusinessMode && settings.tithingEnabled) ? grossIncome : netIncome;
     const savingsRate = incomeBase > 0 ? (netSavings / incomeBase) * 100 : 0;
@@ -4677,7 +5059,7 @@ export default function App() {
       netSavings,
       savingsRate
     };
-  }, [scopedTransactions, isBusinessMode, period, startDate, endDate, selectedUser, settings.tithingEnabled, settings.incomeTrackingMode, settings.manualIncome, settings.users]);
+  }, [scopedTransactions, isBusinessMode, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, selectedTag, isBetaActive, settings.tithingEnabled, settings.incomeTrackingMode, settings.manualIncome, settings.users]);
 
   // Monthly Cash Flow Chart Data
   const monthlyIncomeSpendingData = useMemo(() => {
@@ -4687,21 +5069,35 @@ export default function App() {
     if (selectedUser && selectedUser !== 'All') {
       filtered = filtered.filter(t => (t.user || settings.users[0]?.name || 'User 1').toLowerCase() === selectedUser.toLowerCase());
     }
+    if (selectedMethods.length > 0) {
+      filtered = filtered.filter(t => selectedMethods.includes(t.method));
+    }
+    if (isBetaActive && selectedTag && selectedTag !== 'all') {
+      const targetTag = selectedTag.toLowerCase();
+      filtered = filtered.filter(t => (t.tag || '').trim().toLowerCase() === targetTag);
+    }
 
     filtered.forEach(t => {
+      const txType = (t.transaction_type || '').toLowerCase().trim();
+      const catLower = (t.category || '').toLowerCase().trim();
+      if (txType === 'transfer' || catLower === 'internal transfer') return;
+
       const month = dayjs(t.date).format('YYYY-MM');
       if (!months[month]) {
         months[month] = { name: month, label: dayjs(t.date).format('MMM YYYY'), Income: 0, TotalSpending: 0, Giving: 0 };
       }
-      const catLower = (t.category || '').toLowerCase();
-      if (catLower === 'income' || catLower === 'sales / revenue' || t.transaction_type === 'sale') {
+
+      if (isIncomeOrSale(t)) {
         months[month].Income += t.amount;
-      } else if (catLower === 'tithing' || catLower === 'giving') {
+      } else if (isTithingCategory(t.category)) {
         months[month].Giving += t.amount;
         if (isBusinessMode || !settings.tithingEnabled) {
-          months[month].TotalSpending += t.amount;
+          if (selectedCategories.length === 0 || selectedCategories.includes(t.category)) {
+            months[month].TotalSpending += (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0)));
+          }
         }
       } else {
+        if (selectedCategories.length > 0 && !selectedCategories.includes(t.category)) return;
         months[month].TotalSpending += (isBusinessMode ? t.amount : (t.amount - (t.reimbursement_amount || 0)));
       }
     });
@@ -4709,16 +5105,17 @@ export default function App() {
     return Object.values(months).map(m => {
       let gross = m.Income;
       let net = gross;
-      if (!isBusinessMode && settings.tithingEnabled) {
+      if (!isBusinessMode && settings.incomeTrackingMode === 'none') {
+        gross = 0;
+        net = 0;
+      } else if (!isBusinessMode && settings.tithingEnabled) {
         gross = m.Giving * (100 / tithingPct);
         net = gross - m.Giving;
       } else if (gross === 0 && !isBusinessMode) {
         gross = parseFloat(settings.manualIncome) || 0;
         net = gross;
       }
-      const livingSpend = (!isBusinessMode && settings.tithingEnabled)
-        ? Math.max(0, m.TotalSpending)
-        : Math.max(0, m.TotalSpending - m.Giving);
+      const livingSpend = Math.max(0, m.TotalSpending);
       return {
         ...m,
         Tithing: parseFloat(m.Giving.toFixed(2)),
@@ -4729,7 +5126,7 @@ export default function App() {
         Savings: parseFloat((net - livingSpend).toFixed(2))
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [scopedTransactions, isBusinessMode, period, startDate, endDate, selectedUser, settings.tithingEnabled, settings.incomeTrackingMode, settings.manualIncome, settings.users]);
+  }, [scopedTransactions, isBusinessMode, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, selectedTag, isBetaActive, settings.tithingEnabled, settings.incomeTrackingMode, settings.manualIncome, settings.users]);
 
   // Monthly Trend Interactive Bar Chart Data
   const monthlyTrendData = useMemo(() => {
@@ -4898,10 +5295,7 @@ export default function App() {
     filteredTransactions.forEach(t => {
       const amt = Number(t.amount || 0);
       if (amt <= 0) return;
-      const txType = (t.transaction_type || '').toLowerCase().trim();
-      const catLower = (t.category || '').toLowerCase().trim();
-      const isIncome = txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue';
-      if (!isIncome) return;
+      if (!isIncomeOrSale(t)) return;
 
       let key;
       if (isBusinessMode) {
@@ -5070,15 +5464,76 @@ export default function App() {
     return Array.from(set);
   }, [isBusinessMode, settings.businessPaymentMethods, settings.paymentMethods, scopedTransactions]);
 
+  const allTags = useMemo(() => {
+    const baseList = isBusinessMode
+      ? (settings.businessTags || [])
+      : (settings.customTags || []);
+    const set = new Set([
+      ...baseList,
+      ...scopedTransactions.map(t => (t.tag || '').trim())
+    ].filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  }, [isBusinessMode, settings.businessTags, settings.customTags, scopedTransactions]);
+
+  const handleSelectTransactionTag = (rawTag) => {
+    const cleanTag = (rawTag || '').trim();
+    const updates = { tag: cleanTag };
+    let notice = '';
+
+    if (cleanTag && Array.isArray(settings.tagConditions)) {
+      const rule = settings.tagConditions.find(
+        r => (r.scope || 'personal') === ledgerScope && (r.tag || '').trim().toLowerCase() === cleanTag.toLowerCase()
+      );
+      if (rule) {
+        const appliedParts = [];
+        if (rule.category) {
+          updates.category = rule.category;
+          appliedParts.push(`Category → ${rule.category}`);
+        }
+        if (!isBusinessMode && rule.necessity !== '' && rule.necessity !== null && rule.necessity !== undefined) {
+          const stars = Math.min(5, Math.max(1, Number(rule.necessity)));
+          if (!Number.isNaN(stars)) {
+            updates.necessity = stars;
+            appliedParts.push(`${stars}★`);
+          }
+        }
+        if (isBusinessMode && rule.department) {
+          updates.department = rule.department;
+          appliedParts.push(`Pool → ${rule.department}`);
+        }
+        if (rule.method) {
+          updates.method = rule.method;
+          appliedParts.push(`Method → ${rule.method}`);
+        }
+        if (appliedParts.length > 0) {
+          notice = `Applied condition: ${appliedParts.join(' · ')}`;
+        }
+      }
+    }
+
+    setAppliedTagRuleNotice(notice);
+    setForm(prev => ({ ...prev, ...updates }));
+  };
+
   const prevAllMethodsRef = useRef(new Set(allMethods));
   useEffect(() => {
     const prevSet = prevAllMethodsRef.current;
     const newlyAdded = allMethods.filter(m => !prevSet.has(m));
     if (newlyAdded.length > 0) {
-      setSelectedMethods(prev => Array.from(new Set([...prev, ...newlyAdded])));
+      setSelectedMethods(prev => (prev.length > 0 ? Array.from(new Set([...prev, ...newlyAdded])) : prev));
     }
     prevAllMethodsRef.current = new Set(allMethods);
   }, [allMethods]);
+
+  const prevAllCategoriesRef = useRef(new Set(allCategories));
+  useEffect(() => {
+    const prevSet = prevAllCategoriesRef.current;
+    const newlyAdded = allCategories.filter(c => !prevSet.has(c));
+    if (newlyAdded.length > 0) {
+      setSelectedCategories(prev => (prev.length > 0 ? Array.from(new Set([...prev, ...newlyAdded])) : prev));
+    }
+    prevAllCategoriesRef.current = new Set(allCategories);
+  }, [allCategories]);
 
   const handleAddSettingOption = (settingKey, newValue) => {
     const clean = (newValue || '').trim();
@@ -5503,6 +5958,7 @@ export default function App() {
             value={startDate}
             onChange={setStartDate}
             dateParser={parseLocalDate}
+            valueFormat="MMM Do YYYY"
             preserveTime={false}
             clearable
           />
@@ -5514,11 +5970,109 @@ export default function App() {
             value={endDate}
             onChange={setEndDate}
             dateParser={parseLocalDate}
+            valueFormat="MMM Do YYYY"
             preserveTime={false}
             clearable
           />
         </SimpleGrid>
       )}
+
+      {/* Category Filters */}
+      {(() => {
+        const activeCatCount = allCategories.filter(c => selectedCategories.includes(c)).length;
+        const isCatFiltered = selectedCategories.length > 0 && activeCatCount < allCategories.length;
+        return (
+          <>
+            <Group justify="space-between" align="center" mt="xs">
+              <Group gap={6} align="center">
+                <Text size="xs" fw={700} c="dimmed">CATEGORIES</Text>
+                {isCatFiltered && (
+                  <Badge size="xs" variant="light" color="teal">{activeCatCount}/{allCategories.length}</Badge>
+                )}
+              </Group>
+              <Group gap={6}>
+                <Button
+                  variant="subtle"
+                  size="compact-xs"
+                  color="teal"
+                  onClick={() => setSelectedCategories(allCategories)}
+                >
+                  All
+                </Button>
+                <Button
+                  variant="subtle"
+                  size="compact-xs"
+                  color="gray"
+                  onClick={() => setSelectedCategories([])}
+                >
+                  Clear
+                </Button>
+              </Group>
+            </Group>
+
+            <ScrollArea.Autosize mah={isMobileViewport ? 220 : 185} type="auto">
+              {isMobileViewport ? (
+                <SimpleGrid cols={2} spacing={6}>
+                  {allCategories.map(c => (
+                    <Checkbox
+                      key={c}
+                      size="xs"
+                      label={
+                        <Group gap={5} wrap="nowrap">
+                          <Box style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: getCategoryColor(c), flexShrink: 0 }} />
+                          <Text size="xs" truncate>{c}</Text>
+                        </Group>
+                      }
+                      checked={selectedCategories.includes(c)}
+                      onChange={e => {
+                        if (e.currentTarget.checked) {
+                          setSelectedCategories(prev => (prev.includes(c) ? prev : [...prev, c]));
+                        } else {
+                          setSelectedCategories(prev => prev.filter(x => x !== c));
+                        }
+                      }}
+                    />
+                  ))}
+                </SimpleGrid>
+              ) : (
+                <Stack gap={4}>
+                  {allCategories.map(c => (
+                    <Group key={c} justify="space-between" wrap="nowrap" gap={4}>
+                      <Checkbox
+                        size="xs"
+                        style={{ minWidth: 0, flex: 1 }}
+                        label={
+                          <Group gap={5} wrap="nowrap">
+                            <Box style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: getCategoryColor(c), flexShrink: 0 }} />
+                            <Text size="xs" truncate>{c}</Text>
+                          </Group>
+                        }
+                        checked={selectedCategories.includes(c)}
+                        onChange={e => {
+                          if (e.currentTarget.checked) {
+                            setSelectedCategories(prev => (prev.includes(c) ? prev : [...prev, c]));
+                          } else {
+                            setSelectedCategories(prev => prev.filter(x => x !== c));
+                          }
+                        }}
+                      />
+                      <Text
+                        size="10px"
+                        c="dimmed"
+                        style={{ cursor: 'pointer', flexShrink: 0 }}
+                        title={`Show only ${c}`}
+                        onClick={() => setSelectedCategories([c])}
+                      >
+                        only
+                      </Text>
+                    </Group>
+                  ))}
+                </Stack>
+              )}
+            </ScrollArea.Autosize>
+          </>
+        );
+      })()}
 
       {/* Payment Method Filters */}
       <Group justify="space-between" align="center" mt="xs">
@@ -5538,7 +6092,7 @@ export default function App() {
             color="gray" 
             onClick={() => setSelectedMethods([])}
           >
-            None
+            Clear
           </Button>
         </Group>
       </Group>
@@ -5585,6 +6139,128 @@ export default function App() {
     </Stack>
     );
   };
+
+  const renderIncomeBreakdownCard = () => (
+    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+      <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
+        <div>
+          <Group gap="xs" align="center">
+            <ThemeIcon variant="light" color="teal" size="sm">
+              <IconChartPie size="1rem" />
+            </ThemeIcon>
+            <Title order={4}>{isBusinessMode ? 'Revenue Breakdown' : 'Income Breakdown'}</Title>
+            {incomePieTotal > 0 && (
+              <Badge size="sm" variant="light" color="teal">
+                ${incomePieTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </Badge>
+            )}
+          </Group>
+          <Text size="xs" c="dimmed" mt={2}>
+            {isBusinessMode
+              ? 'Distribution of logged sales & revenue across channels, funding methods, or allocations'
+              : 'Distribution of logged income across sources, payment methods, or members'}
+          </Text>
+        </div>
+        <Group gap="xs" wrap="wrap">
+          <Select
+            size="xs"
+            style={{ width: 155 }}
+            value={
+              isBusinessMode
+                ? (['channel', 'method', 'department', 'category'].includes(incomeGroupBy) ? incomeGroupBy : 'channel')
+                : (['source', 'method', 'user'].includes(incomeGroupBy) ? incomeGroupBy : 'source')
+            }
+            onChange={val => setIncomeGroupBy(val || (isBusinessMode ? 'channel' : 'source'))}
+            data={isBusinessMode ? [
+              { label: 'By Channel', value: 'channel' },
+              { label: 'By Payment Method', value: 'method' },
+              { label: 'By Allocation', value: 'department' },
+              { label: 'By Category', value: 'category' }
+            ] : [
+              { label: 'By Source', value: 'source' },
+              { label: 'By Payment Method', value: 'method' },
+              { label: 'By Member', value: 'user' }
+            ]}
+          />
+          <SegmentedControl
+            size="xs"
+            data={[
+              { label: 'Pie Chart', value: 'pie' },
+              { label: 'Rankings', value: 'ranking' }
+            ]}
+            value={incomePieView}
+            onChange={setIncomePieView}
+            styles={{
+              root: { backgroundColor: 'var(--app-bg-inset)', border: '1px solid var(--app-border)' },
+              indicator: { backgroundColor: ACCENT_COLOR }
+            }}
+          />
+        </Group>
+      </Group>
+
+      {incomePieData.length === 0 ? (
+        <Box py="xl" style={{ textAlign: 'center' }}>
+          <Text size="sm" c="dimmed">
+            No {isBusinessMode ? 'sales or revenue' : 'income'} transactions found for the selected filters.
+          </Text>
+        </Box>
+      ) : (
+        <Box style={{ height: isMobileViewport ? 280 : 340, width: '100%' }}>
+          <ResponsiveContainer width="100%" height="100%">
+            {incomePieView === 'pie' ? (
+              <PieChart>
+                <Pie
+                  isAnimationActive={false}
+                  data={incomePieData}
+                  innerRadius={isMobileViewport ? '40%' : 55}
+                  outerRadius={isMobileViewport ? '68%' : 110}
+                  paddingAngle={2}
+                  dataKey="value"
+                  labelLine={false}
+                  label={renderCustomizedLabel}
+                >
+                  {incomePieData.map((entry, index) => (
+                    <Cell
+                      key={`income-cell-${index}`}
+                      fill={INCOME_PIE_PALETTE[index % INCOME_PIE_PALETTE.length]}
+                      stroke="var(--app-bg-surface)"
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{ backgroundColor: 'var(--app-bg-elevated)', border: '1px solid var(--app-border-strong)', borderRadius: 6, color: 'var(--app-text)' }}
+                  itemStyle={{ color: 'var(--app-text)' }}
+                  labelStyle={{ color: 'var(--app-text)', fontWeight: 700 }}
+                  formatter={(value) => {
+                    const pct = incomePieTotal > 0 ? ((Number(value) / incomePieTotal) * 100).toFixed(1) : '0.0';
+                    return [`$${Number(value).toFixed(2)} (${pct}%)`, isBusinessMode ? 'Revenue' : 'Income'];
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
+              </PieChart>
+            ) : (
+              <BarChart layout="vertical" data={incomeRankingData} margin={{ top: 10, right: isMobileViewport ? 36 : 40, left: isMobileViewport ? 0 : 20, bottom: 5 }}>
+                <XAxis type="number" hide />
+                <YAxis type="category" dataKey="name" stroke="#9CA3AF" fontSize={isMobileViewport ? 11 : 12} tickLine={false} axisLine={false} width={isMobileViewport ? 95 : 130} />
+                <Tooltip
+                  contentStyle={{ backgroundColor: 'var(--app-bg-elevated)', border: '1px solid var(--app-border-strong)', borderRadius: 6, color: 'var(--app-text)' }}
+                  itemStyle={{ color: 'var(--app-text)' }}
+                  labelStyle={{ color: 'var(--app-text)', fontWeight: 700 }}
+                  formatter={(value, name, props) => [`$${props.payload.amount.toFixed(2)} (${value.toFixed(1)}%)`, isBusinessMode ? 'Revenue' : 'Income']}
+                />
+                <Bar isAnimationActive={false} dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
+                  {incomeRankingData.map((entry, index) => (
+                    <Cell key={`income-rank-${index}`} fill={INCOME_PIE_PALETTE[index % INCOME_PIE_PALETTE.length]} />
+                  ))}
+                  <LabelList dataKey="value" position="right" formatter={(v) => `${v.toFixed(1)}%`} fill="#9CA3AF" fontSize={11} />
+                </Bar>
+              </BarChart>
+            )}
+          </ResponsiveContainer>
+        </Box>
+      )}
+    </Paper>
+  );
 
   return (
     <>
@@ -6388,6 +7064,7 @@ export default function App() {
                     value={form.date} 
                     onChange={date => setForm({...form, date: parseLocalDate(date)})} 
                     dateParser={parseLocalDate}
+                    valueFormat="MMM Do YYYY"
                     preserveTime={false}
                   />
                 </Grid.Col>
@@ -6455,6 +7132,24 @@ export default function App() {
                       onChange={val => setForm({...form, method: val})}
                       onAddOption={val => handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val)}
                     />
+                  </Grid.Col>
+                )}
+                {isBetaActive && !(isBusinessMode && form.transaction_type === 'transfer') && (
+                  <Grid.Col span={{ base: 6, md: 4 }}>
+                    <CreatableDropdown
+                      label="Tag (Sub-Category)"
+                      placeholder="Type or + to add tag (e.g. MTG)"
+                      addPlaceholder="Type tag name and press + or Enter"
+                      value={form.tag || ''}
+                      options={allTags}
+                      onChange={val => handleSelectTransactionTag(val)}
+                      onAddOption={val => handleAddSettingOption(isBusinessMode ? 'businessTags' : 'customTags', val)}
+                    />
+                    {appliedTagRuleNotice && (
+                      <Text size="xs" c="teal.4" mt={3} fw={600}>
+                        ✓ {appliedTagRuleNotice}
+                      </Text>
+                    )}
                   </Grid.Col>
                 )}
                 {(!isBusinessMode || (form.category !== 'Pay Employee' && form.transaction_type !== 'pay_employee')) && settings.multiUserEnabled && (
@@ -8284,7 +8979,7 @@ export default function App() {
                         <Table.Tbody>
                           {filteredTransactions.slice(0, 8).map(t => (
                             <Table.Tr key={t.id}>
-                              <Table.Td>{dayjs(t.date).format('MMM D, YYYY')}</Table.Td>
+                              <Table.Td>{formatDisplayDate(t.date)}</Table.Td>
                               <Table.Td fw={500}>{t.description}</Table.Td>
                               <Table.Td>
                                 <Badge size="xs" variant="light" color="gray">{t.category || '—'}</Badge>
@@ -10244,322 +10939,362 @@ export default function App() {
           {/* VIEW: TRENDS & NECESSITY ANALYTICS */}
           {view === 'trends' && (
             <Stack gap="xl">
-              {/* Monthly Cashflow Comparison */}
-              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                <Title order={4} mb="md">
-                  {isBusinessMode ? 'Monthly Revenue vs. Operating & Inventory Spend' : 'Monthly Income vs. Spending Comparison'}
-                </Title>
-                <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
-                      <XAxis dataKey="name" stroke="#9CA3AF" fontSize={12} />
-                      <YAxis stroke="#9CA3AF" fontSize={12} />
-                      <Tooltip content={<CustomMonthlyTooltip />} />
-                      <Legend />
-                      <Bar dataKey="NetIncome" fill="#22C55E" name={isBusinessMode ? "Revenue" : "Income"} radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="TotalSpending" fill="#EF4444" name={isBusinessMode ? "Total Spend & COGS" : "Spending"} radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </Box>
-              </Paper>
+              {isBusinessMode ? (
+                <>
+                  {/* Business Mode: Monthly Revenue vs. Operating & Inventory Spend */}
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                    <Title order={4} mb="md">
+                      Monthly Revenue vs. Operating &amp; Inventory Spend
+                    </Title>
+                    <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
+                          <XAxis dataKey="label" stroke="#9CA3AF" fontSize={12} />
+                          <YAxis stroke="#9CA3AF" fontSize={12} />
+                          <Tooltip content={<CustomMonthlyTooltip isBusinessMode />} />
+                          <Legend />
+                          <Bar dataKey="NetIncome" fill="#22C55E" name="Revenue" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="TotalSpending" fill="#EF4444" name="Total Spend & COGS" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </Box>
+                  </Paper>
 
-              {/* Income / Revenue Breakdown Pie & Rankings */}
-              <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
-                  <div>
-                    <Group gap="xs" align="center">
-                      <ThemeIcon variant="light" color="teal" size="sm">
-                        <IconChartPie size="1rem" />
-                      </ThemeIcon>
-                      <Title order={4}>{isBusinessMode ? 'Revenue Breakdown' : 'Income Breakdown'}</Title>
-                      {incomePieTotal > 0 && (
-                        <Badge size="sm" variant="light" color="teal">
-                          ${incomePieTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </Badge>
-                      )}
+                  {/* Revenue Breakdown Pie & Rankings */}
+                  {renderIncomeBreakdownCard()}
+
+                  {/* Business Mode Budget Pool & Category Breakdown */}
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" align="center" mb="md">
+                      <div>
+                        <Group gap="xs">
+                          <ThemeIcon variant="light" color="cyan" size="sm">
+                            <IconBriefcase size="1rem" />
+                          </ThemeIcon>
+                          <Title order={4}>Budget Pool &amp; Category Profit/Spend Breakdown</Title>
+                        </Group>
+                        <Text size="xs" c="dimmed">Revenue inflow vs. COGS and operating expenses by budget pool &amp; category</Text>
+                      </div>
+                      <Badge variant="light" color="cyan" size="sm">
+                        {filteredTransactions.length} Transactions
+                      </Badge>
                     </Group>
-                    <Text size="xs" c="dimmed" mt={2}>
-                      {isBusinessMode
-                        ? 'Distribution of logged sales & revenue across channels, funding methods, or allocations'
-                        : 'Distribution of logged income across sources, payment methods, or members'}
-                    </Text>
-                  </div>
-                  <Group gap="xs" wrap="wrap">
-                    <Select
-                      size="xs"
-                      style={{ width: 155 }}
-                      value={
-                        isBusinessMode
-                          ? (['channel', 'method', 'department', 'category'].includes(incomeGroupBy) ? incomeGroupBy : 'channel')
-                          : (['source', 'method', 'user'].includes(incomeGroupBy) ? incomeGroupBy : 'source')
-                      }
-                      onChange={val => setIncomeGroupBy(val || (isBusinessMode ? 'channel' : 'source'))}
-                      data={isBusinessMode ? [
-                        { label: 'By Channel', value: 'channel' },
-                        { label: 'By Payment Method', value: 'method' },
-                        { label: 'By Allocation', value: 'department' },
-                        { label: 'By Category', value: 'category' }
-                      ] : [
-                        { label: 'By Source', value: 'source' },
-                        { label: 'By Payment Method', value: 'method' },
-                        { label: 'By Member', value: 'user' }
-                      ]}
-                    />
-                    <SegmentedControl
-                      size="xs"
-                      data={[
-                        { label: 'Pie Chart', value: 'pie' },
-                        { label: 'Rankings', value: 'ranking' }
-                      ]}
-                      value={incomePieView}
-                      onChange={setIncomePieView}
-                      styles={{
-                        root: { backgroundColor: 'var(--app-bg-inset)', border: '1px solid var(--app-border)' },
-                        indicator: { backgroundColor: ACCENT_COLOR }
-                      }}
-                    />
-                  </Group>
-                </Group>
 
-                {incomePieData.length === 0 ? (
-                  <Box py="xl" style={{ textAlign: 'center' }}>
-                    <Text size="sm" c="dimmed">
-                      No {isBusinessMode ? 'sales or revenue' : 'income'} transactions found for the selected filters.
-                    </Text>
-                  </Box>
-                ) : (
-                  <Box style={{ height: isMobileViewport ? 280 : 340, width: '100%' }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      {incomePieView === 'pie' ? (
-                        <PieChart>
-                          <Pie
+                    <ScrollArea type="auto">
+                      <Table
+                        striped
+                        highlightOnHover
+                        withTableBorder
+                        withColumnBorders
+                        styles={{
+                          table: { backgroundColor: 'var(--app-bg-elevated)' },
+                          th: { backgroundColor: 'var(--app-bg-surface)', color: 'var(--app-text)', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid var(--app-border)' },
+                          td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: 'var(--app-border-subtle)' }
+                        }}
+                      >
+                        <Table.Thead>
+                          <Table.Tr>
+                            <Table.Th>Budget Pool / Category</Table.Th>
+                            <Table.Th style={{ textAlign: 'right' }}>Sales Count</Table.Th>
+                            <Table.Th style={{ textAlign: 'right' }}>Expense Count</Table.Th>
+                            <Table.Th style={{ textAlign: 'right', color: '#4ADE80' }}>Revenue (+)</Table.Th>
+                            <Table.Th style={{ textAlign: 'right', color: '#F87171' }}>Spend / COGS (-)</Table.Th>
+                            <Table.Th style={{ textAlign: 'right' }}>Net Contribution</Table.Th>
+                          </Table.Tr>
+                        </Table.Thead>
+                        <Table.Tbody>
+                          {businessStats.departmentRows.map(row => (
+                            <Table.Tr key={row.department}>
+                              <Table.Td style={{ fontWeight: 600 }}>{row.department}</Table.Td>
+                              <Table.Td style={{ textAlign: 'right' }}>{row.salesCount || '—'}</Table.Td>
+                              <Table.Td style={{ textAlign: 'right' }}>{row.expenseCount || '—'}</Table.Td>
+                              <Table.Td style={{ textAlign: 'right', color: row.revenue > 0 ? '#4ADE80' : '#777', fontWeight: 600 }}>
+                                ${row.revenue.toFixed(2)}
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', color: row.spend > 0 ? '#F87171' : '#777', fontWeight: 600 }}>
+                                ${row.spend.toFixed(2)}
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: row.net >= 0 ? '#22C55E' : '#F87171' }}>
+                                {row.net < 0 ? '-' : ''}${Math.abs(row.net).toFixed(2)}
+                              </Table.Td>
+                            </Table.Tr>
+                          ))}
+                          {businessStats.departmentRows.length === 0 && (
+                            <Table.Tr>
+                              <Table.Td colSpan={6} style={{ textAlign: 'center', color: '#777', padding: '24px' }}>
+                                No business transactions found matching current filters.
+                              </Table.Td>
+                            </Table.Tr>
+                          )}
+                        </Table.Tbody>
+                      </Table>
+                    </ScrollArea>
+                  </Paper>
+                </>
+              ) : (
+                <>
+                  {/* Personal Mode: Monthly Spending & Rolling Average */}
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" align="flex-start" mb="md" wrap="wrap" gap="xs">
+                      <div>
+                        <Title order={4}>Monthly Spending &amp; Rolling Average</Title>
+                        <Text size="xs" c="dimmed">
+                          {activeMonthKey ? (
+                            <span>Filtered to <b>{dayjs(activeMonthKey, 'YYYY-MM').format('MMMM YYYY')}</b> (click bar again to reset)</span>
+                          ) : (
+                            'Monthly spending totals vs. your period average (click any month bar to focus)'
+                          )}
+                        </Text>
+                      </div>
+                      <Group gap="xs" wrap="wrap">
+                        <Badge size="sm" variant="light" color="teal">
+                          Avg: ${stats.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
+                        </Badge>
+                        <Badge size="sm" variant="light" color="gray">
+                          Total: ${stats.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </Badge>
+                        {activeMonthKey && (
+                          <Button size="compact-xs" variant="light" color="teal" onClick={clearMonthFilter}>
+                            Clear Month
+                          </Button>
+                        )}
+                      </Group>
+                    </Group>
+
+                    <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={monthlyTrendData}
+                          margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}
+                          onClick={(state) => {
+                            if (state && state.activePayload && state.activePayload.length > 0) {
+                              handleMonthBarClick(state.activePayload[0].payload);
+                            }
+                          }}
+                        >
+                          <XAxis dataKey="name" stroke="#9CA3AF" fontSize={12} tick={{ cursor: 'pointer' }} />
+                          <YAxis stroke="#9CA3AF" fontSize={12} />
+                          {trendMonthlyAvg > 0 && (
+                            <ReferenceLine y={trendMonthlyAvg} stroke="#F87171" strokeDasharray="3 3" label={{ position: 'top', value: `Avg: $${trendMonthlyAvg.toFixed(0)}`, fill: '#F87171', fontSize: 11 }} />
+                          )}
+                          <Tooltip
+                            contentStyle={{ backgroundColor: 'var(--app-bg-elevated)', border: '1px solid var(--app-border-strong)', borderRadius: 6, color: 'var(--app-text)' }}
+                            itemStyle={{ color: 'var(--app-text)' }}
+                            labelStyle={{ color: 'var(--app-text)', fontWeight: 700 }}
+                            formatter={(value) => [`$${Number(value).toFixed(2)}`, 'Spent']}
+                          />
+                          <Bar
                             isAnimationActive={false}
-                            data={incomePieData}
-                            innerRadius={isMobileViewport ? '40%' : 55}
-                            outerRadius={isMobileViewport ? '68%' : 110}
-                            paddingAngle={2}
                             dataKey="value"
-                            labelLine={false}
-                            label={renderCustomizedLabel}
+                            name="Monthly Spend"
+                            radius={[4, 4, 0, 0]}
+                            minPointSize={3}
+                            onClick={handleMonthBarClick}
+                            style={{ cursor: 'pointer' }}
                           >
-                            {incomePieData.map((entry, index) => (
-                              <Cell
-                                key={`income-cell-${index}`}
-                                fill={INCOME_PIE_PALETTE[index % INCOME_PIE_PALETTE.length]}
-                                stroke="var(--app-bg-surface)"
-                              />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            contentStyle={{ backgroundColor: 'var(--app-bg-elevated)', border: '1px solid var(--app-border-strong)', borderRadius: 6, color: 'var(--app-text)' }}
-                            itemStyle={{ color: 'var(--app-text)' }}
-                            labelStyle={{ color: 'var(--app-text)', fontWeight: 700 }}
-                            formatter={(value) => {
-                              const pct = incomePieTotal > 0 ? ((Number(value) / incomePieTotal) * 100).toFixed(1) : '0.0';
-                              return [`$${Number(value).toFixed(2)} (${pct}%)`, isBusinessMode ? 'Revenue' : 'Income'];
-                            }}
-                          />
-                          <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
-                        </PieChart>
-                      ) : (
-                        <BarChart layout="vertical" data={incomeRankingData} margin={{ top: 10, right: isMobileViewport ? 36 : 40, left: isMobileViewport ? 0 : 20, bottom: 5 }}>
-                          <XAxis type="number" hide />
-                          <YAxis type="category" dataKey="name" stroke="#9CA3AF" fontSize={isMobileViewport ? 11 : 12} tickLine={false} axisLine={false} width={isMobileViewport ? 95 : 130} />
-                          <Tooltip
-                            contentStyle={{ backgroundColor: 'var(--app-bg-elevated)', border: '1px solid var(--app-border-strong)', borderRadius: 6, color: 'var(--app-text)' }}
-                            itemStyle={{ color: 'var(--app-text)' }}
-                            labelStyle={{ color: 'var(--app-text)', fontWeight: 700 }}
-                            formatter={(value, name, props) => [`$${props.payload.amount.toFixed(2)} (${value.toFixed(1)}%)`, isBusinessMode ? 'Revenue' : 'Income']}
-                          />
-                          <Bar isAnimationActive={false} dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
-                            {incomeRankingData.map((entry, index) => (
-                              <Cell key={`income-rank-${index}`} fill={INCOME_PIE_PALETTE[index % INCOME_PIE_PALETTE.length]} />
-                            ))}
-                            <LabelList dataKey="value" position="right" formatter={(v) => `${v.toFixed(1)}%`} fill="#9CA3AF" fontSize={11} />
+                            {monthlyTrendData.map((entry, index) => {
+                              const isSelected = entry.monthKey === activeMonthKey;
+                              return (
+                                <Cell
+                                  key={`trends-month-cell-${index}`}
+                                  fill={isSelected ? '#38BDF8' : ACCENT_COLOR}
+                                  stroke={isSelected ? '#FFFFFF' : 'none'}
+                                  strokeWidth={isSelected ? 1.5 : 0}
+                                />
+                              );
+                            })}
                           </Bar>
                         </BarChart>
-                      )}
-                    </ResponsiveContainer>
-                  </Box>
-                )}
-              </Paper>
+                      </ResponsiveContainer>
+                    </Box>
+                  </Paper>
 
-              {/* Business Mode Department Breakdown vs Personal Mode Necessity Table */}
-              {isBusinessMode ? (
-                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Group justify="space-between" align="center" mb="md">
-                    <div>
-                      <Group gap="xs">
-                        <ThemeIcon variant="light" color="cyan" size="sm">
-                          <IconBriefcase size="1rem" />
-                        </ThemeIcon>
-                        <Title order={4}>Department &amp; Category Profit/Spend Breakdown</Title>
+                  {showNecessityRatings ? (
+                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                      <Group justify="space-between" align="center" mb="md">
+                        <div>
+                          <Group gap="xs">
+                            <ThemeIcon variant="light" color="teal" size="sm">
+                              <IconScale size="1rem" />
+                            </ThemeIcon>
+                            <Title order={4}>Category Necessity & Consistency</Title>
+                          </Group>
+                          <Text size="xs" c="dimmed">Purchase distribution across 1★ to 5★ ratings</Text>
+                        </div>
+                        <Badge variant="light" color="teal" size="sm">
+                          {necessityTotals.count} Total Purchases
+                        </Badge>
                       </Group>
-                      <Text size="xs" c="dimmed">Revenue inflow vs. COGS and operating expenses by department</Text>
-                    </div>
-                    <Badge variant="light" color="cyan" size="sm">
-                      {filteredTransactions.length} Transactions
-                    </Badge>
-                  </Group>
 
-                  <ScrollArea type="auto">
-                    <Table
-                      striped
-                      highlightOnHover
-                      withTableBorder
-                      withColumnBorders
-                      styles={{
-                        table: { backgroundColor: 'var(--app-bg-elevated)' },
-                        th: { backgroundColor: 'var(--app-bg-surface)', color: 'var(--app-text)', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid var(--app-border)' },
-                        td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: 'var(--app-border-subtle)' }
-                      }}
-                    >
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th>Department / Category</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Sales Count</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Expense Count</Table.Th>
-                          <Table.Th style={{ textAlign: 'right', color: '#4ADE80' }}>Revenue (+)</Table.Th>
-                          <Table.Th style={{ textAlign: 'right', color: '#F87171' }}>Spend / COGS (-)</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Net Contribution</Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {businessStats.departmentRows.map(row => (
-                          <Table.Tr key={row.department}>
-                            <Table.Td style={{ fontWeight: 600 }}>{row.department}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right' }}>{row.salesCount || '—'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right' }}>{row.expenseCount || '—'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', color: row.revenue > 0 ? '#4ADE80' : '#777', fontWeight: 600 }}>
-                              ${row.revenue.toFixed(2)}
-                            </Table.Td>
-                            <Table.Td style={{ textAlign: 'right', color: row.spend > 0 ? '#F87171' : '#777', fontWeight: 600 }}>
-                              ${row.spend.toFixed(2)}
-                            </Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: row.net >= 0 ? '#22C55E' : '#F87171' }}>
-                              {row.net >= 0 ? '+' : ''}${row.net.toFixed(2)}
-                            </Table.Td>
-                          </Table.Tr>
-                        ))}
-                        {businessStats.departmentRows.length === 0 && (
-                          <Table.Tr>
-                            <Table.Td colSpan={6} style={{ textAlign: 'center', color: '#777', padding: '24px' }}>
-                              No business transactions found matching current filters.
-                            </Table.Td>
-                          </Table.Tr>
-                        )}
-                      </Table.Tbody>
-                    </Table>
-                  </ScrollArea>
-                </Paper>
-              ) : showNecessityRatings ? (
-                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Group justify="space-between" align="center" mb="md">
-                    <div>
-                      <Group gap="xs">
-                        <ThemeIcon variant="light" color="teal" size="sm">
-                          <IconScale size="1rem" />
-                        </ThemeIcon>
-                        <Title order={4}>Category Necessity & Consistency</Title>
-                      </Group>
-                      <Text size="xs" c="dimmed">Purchase distribution across 1★ to 5★ ratings</Text>
-                    </div>
-                    <Badge variant="light" color="teal" size="sm">
-                      {necessityTotals.count} Total Purchases
-                    </Badge>
-                  </Group>
-
-                  <ScrollArea type="auto">
-                    <Table 
-                      striped 
-                      highlightOnHover 
-                      withTableBorder 
-                      withColumnBorders
-                      styles={{
-                        table: { backgroundColor: 'var(--app-bg-elevated)' },
-                        th: { backgroundColor: 'var(--app-bg-surface)', color: 'var(--app-text)', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid var(--app-border)' },
-                        td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: 'var(--app-border-subtle)' }
-                      }}
-                    >
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th style={{ cursor: 'pointer' }} onClick={() => handleNecessitySort('category')}>
-                            Category {necessitySort.key === 'category' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'center', color: '#F87171', cursor: 'pointer' }} onClick={() => handleNecessitySort('star1')} title="1 Star - Luxury / Discretionary">
-                            1★ {necessitySort.key === 'star1' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'center', color: '#FB923C', cursor: 'pointer' }} onClick={() => handleNecessitySort('star2')}>
-                            2★ {necessitySort.key === 'star2' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'center', color: '#FACC15', cursor: 'pointer' }} onClick={() => handleNecessitySort('star3')}>
-                            3★ {necessitySort.key === 'star3' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'center', color: '#4ADE80', cursor: 'pointer' }} onClick={() => handleNecessitySort('star4')}>
-                            4★ {necessitySort.key === 'star4' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'center', color: '#22C55E', cursor: 'pointer' }} onClick={() => handleNecessitySort('star5')} title="5 Stars - Fixed / Critical">
-                            5★ {necessitySort.key === 'star5' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => handleNecessitySort('count')}>
-                            Count {necessitySort.key === 'count' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => handleNecessitySort('avg')}>
-                            Avg ★ {necessitySort.key === 'avg' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                          <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => handleNecessitySort('avgAmount')}>
-                            Avg $ {necessitySort.key === 'avgAmount' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
-                          </Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {sortedNecessityRows.map(row => (
-                          <Table.Tr key={row.category}>
-                            <Table.Td style={{ fontWeight: 600 }}>
-                              <Group gap={6} wrap="nowrap">
-                                <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: getCategoryColor(row.category) }} />
-                                <Text size="xs">{row.category}</Text>
-                              </Group>
-                            </Table.Td>
-                            <Table.Td style={{ textAlign: 'center', color: row.star1 > 0 ? '#F87171' : '#555' }}>{row.star1 || '-'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', color: row.star2 > 0 ? '#FB923C' : '#555' }}>{row.star2 || '-'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', color: row.star3 > 0 ? '#FACC15' : '#555' }}>{row.star3 || '-'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', color: row.star4 > 0 ? '#4ADE80' : '#555' }}>{row.star4 || '-'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', color: row.star5 > 0 ? '#22C55E' : '#555' }}>{row.star5 || '-'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 600 }}>{row.count}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: row.avg >= 4 ? '#22C55E' : row.avg >= 3 ? '#FACC15' : '#FB923C' }}>
-                              {row.avg.toFixed(1)} ★
-                            </Table.Td>
-                            <Table.Td style={{ textAlign: 'right' }}>${row.avgAmount.toFixed(2)}</Table.Td>
-                          </Table.Tr>
-                        ))}
-                        {sortedNecessityRows.length === 0 && (
-                          <Table.Tr>
-                            <Table.Td colSpan={9} style={{ textAlign: 'center', color: '#777', padding: '24px' }}>
-                              No transactions found matching current filters.
-                            </Table.Td>
-                          </Table.Tr>
-                        )}
-                      </Table.Tbody>
-                      {sortedNecessityRows.length > 0 && (
-                        <Table.Tfoot style={{ backgroundColor: 'var(--app-bg-surface)', borderTop: '2px solid var(--app-border)' }}>
-                          <Table.Tr>
-                            <Table.Td style={{ fontWeight: 700 }}>Total / Overall Avg</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#F87171' }}>{necessityTotals.star1}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#FB923C' }}>{necessityTotals.star2}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#FACC15' }}>{necessityTotals.star3}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#4ADE80' }}>{necessityTotals.star4}</Table.Td>
-                            <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#22C55E' }}>{necessityTotals.star5}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 700 }}>{necessityTotals.count}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#2DD4BF' }}>{necessityTotals.avgStar.toFixed(1)} ★</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 700 }}>${necessityTotals.avgAmount.toFixed(2)}</Table.Td>
-                          </Table.Tr>
-                        </Table.Tfoot>
-                      )}
-                    </Table>
-                  </ScrollArea>
-                </Paper>
-              ) : null}
+                      <ScrollArea type="auto">
+                        <Table 
+                          striped 
+                          highlightOnHover 
+                          withTableBorder 
+                          withColumnBorders
+                          styles={{
+                            table: { backgroundColor: 'var(--app-bg-elevated)' },
+                            th: { backgroundColor: 'var(--app-bg-surface)', color: 'var(--app-text)', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid var(--app-border)' },
+                            td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: 'var(--app-border-subtle)' }
+                          }}
+                        >
+                          <Table.Thead>
+                            <Table.Tr>
+                              <Table.Th style={{ cursor: 'pointer' }} onClick={() => handleNecessitySort('category')}>
+                                Category {necessitySort.key === 'category' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'center', color: '#F87171', cursor: 'pointer' }} onClick={() => handleNecessitySort('star1')} title="1 Star - Luxury / Discretionary">
+                                1★ {necessitySort.key === 'star1' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'center', color: '#FB923C', cursor: 'pointer' }} onClick={() => handleNecessitySort('star2')}>
+                                2★ {necessitySort.key === 'star2' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'center', color: '#FACC15', cursor: 'pointer' }} onClick={() => handleNecessitySort('star3')}>
+                                3★ {necessitySort.key === 'star3' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'center', color: '#4ADE80', cursor: 'pointer' }} onClick={() => handleNecessitySort('star4')}>
+                                4★ {necessitySort.key === 'star4' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'center', color: '#22C55E', cursor: 'pointer' }} onClick={() => handleNecessitySort('star5')} title="5 Stars - Fixed / Critical">
+                                5★ {necessitySort.key === 'star5' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => handleNecessitySort('count')}>
+                                Count {necessitySort.key === 'count' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => handleNecessitySort('avg')}>
+                                Avg ★ {necessitySort.key === 'avg' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                              <Table.Th style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => handleNecessitySort('avgAmount')}>
+                                Avg $ {necessitySort.key === 'avgAmount' ? (necessitySort.direction === 'asc' ? '▲' : '▼') : ''}
+                              </Table.Th>
+                            </Table.Tr>
+                          </Table.Thead>
+                          <Table.Tbody>
+                            {sortedNecessityRows.map(row => (
+                              <Table.Tr key={row.category}>
+                                <Table.Td style={{ fontWeight: 600 }}>
+                                  <Group gap={6} wrap="nowrap">
+                                    <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: getCategoryColor(row.category) }} />
+                                    <Text size="xs">{row.category}</Text>
+                                  </Group>
+                                </Table.Td>
+                                <Table.Td style={{ textAlign: 'center', color: row.star1 > 0 ? '#F87171' : '#555' }}>{row.star1 || '-'}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', color: row.star2 > 0 ? '#FB923C' : '#555' }}>{row.star2 || '-'}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', color: row.star3 > 0 ? '#FACC15' : '#555' }}>{row.star3 || '-'}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', color: row.star4 > 0 ? '#4ADE80' : '#555' }}>{row.star4 || '-'}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', color: row.star5 > 0 ? '#22C55E' : '#555' }}>{row.star5 || '-'}</Table.Td>
+                                <Table.Td style={{ textAlign: 'right', fontWeight: 600 }}>{row.count}</Table.Td>
+                                <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: row.avg >= 4 ? '#22C55E' : row.avg >= 3 ? '#FACC15' : '#FB923C' }}>
+                                  {row.avg.toFixed(1)} ★
+                                </Table.Td>
+                                <Table.Td style={{ textAlign: 'right' }}>${row.avgAmount.toFixed(2)}</Table.Td>
+                              </Table.Tr>
+                            ))}
+                            {sortedNecessityRows.length === 0 && (
+                              <Table.Tr>
+                                <Table.Td colSpan={9} style={{ textAlign: 'center', color: '#777', padding: '24px' }}>
+                                  No transactions found matching current filters.
+                                </Table.Td>
+                              </Table.Tr>
+                            )}
+                          </Table.Tbody>
+                          {sortedNecessityRows.length > 0 && (
+                            <Table.Tfoot style={{ backgroundColor: 'var(--app-bg-surface)', borderTop: '2px solid var(--app-border)' }}>
+                              <Table.Tr>
+                                <Table.Td style={{ fontWeight: 700 }}>Total / Overall Avg</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#F87171' }}>{necessityTotals.star1}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#FB923C' }}>{necessityTotals.star2}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#FACC15' }}>{necessityTotals.star3}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#4ADE80' }}>{necessityTotals.star4}</Table.Td>
+                                <Table.Td style={{ textAlign: 'center', fontWeight: 700, color: '#22C55E' }}>{necessityTotals.star5}</Table.Td>
+                                <Table.Td style={{ textAlign: 'right', fontWeight: 700 }}>{necessityTotals.count}</Table.Td>
+                                <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#2DD4BF' }}>{necessityTotals.avgStar.toFixed(1)} ★</Table.Td>
+                                <Table.Td style={{ textAlign: 'right', fontWeight: 700 }}>${necessityTotals.avgAmount.toFixed(2)}</Table.Td>
+                              </Table.Tr>
+                            </Table.Tfoot>
+                          )}
+                        </Table>
+                      </ScrollArea>
+                    </Paper>
+                  ) : (() => {
+                    const expenseTxns = filteredTransactions.filter(t => !isNonExpenseIncome(t));
+                    const monthCount = Math.max(1, new Set(expenseTxns.map(t => dayjs(t.date).format('YYYY-MM'))).size);
+                    const catBuckets = {};
+                    expenseTxns.forEach(t => {
+                      const cat = t.category || 'Other';
+                      const netAmt = Math.max(0, (Number(t.amount) || 0) - (Number(t.reimbursement_amount) || 0));
+                      if (!catBuckets[cat]) catBuckets[cat] = { category: cat, count: 0, total: 0 };
+                      catBuckets[cat].count += 1;
+                      catBuckets[cat].total += netAmt;
+                    });
+                    const avgRows = Object.values(catBuckets).sort((a, b) => b.total - a.total);
+                    return (
+                      <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                        <Group justify="space-between" align="center" mb="md">
+                          <div>
+                            <Group gap="xs">
+                              <ThemeIcon variant="light" color="teal" size="sm">
+                                <IconChartHistogram size="1rem" />
+                              </ThemeIcon>
+                              <Title order={4}>Category Monthly Averages</Title>
+                            </Group>
+                            <Text size="xs" c="dimmed">Average monthly and per-purchase spend across {monthCount} active month{monthCount === 1 ? '' : 's'}</Text>
+                          </div>
+                          <Badge variant="light" color="teal" size="sm">
+                            {expenseTxns.length} Total Purchases
+                          </Badge>
+                        </Group>
+                        <ScrollArea type="auto">
+                          <Table
+                            striped
+                            highlightOnHover
+                            withTableBorder
+                            withColumnBorders
+                            styles={{
+                              table: { backgroundColor: 'var(--app-bg-elevated)' },
+                              th: { backgroundColor: 'var(--app-bg-surface)', color: 'var(--app-text)', fontSize: '0.78rem', padding: '8px 10px', borderBottom: '1px solid var(--app-border)' },
+                              td: { fontSize: '0.78rem', padding: '8px 10px', borderColor: 'var(--app-border-subtle)' }
+                            }}
+                          >
+                            <Table.Thead>
+                              <Table.Tr>
+                                <Table.Th>Category</Table.Th>
+                                <Table.Th style={{ textAlign: 'right' }}>Count</Table.Th>
+                                <Table.Th style={{ textAlign: 'right' }}>Total Spend</Table.Th>
+                                <Table.Th style={{ textAlign: 'right' }}>Avg / Purchase</Table.Th>
+                                <Table.Th style={{ textAlign: 'right' }}>Avg / Month</Table.Th>
+                              </Table.Tr>
+                            </Table.Thead>
+                            <Table.Tbody>
+                              {avgRows.map(row => (
+                                <Table.Tr key={row.category}>
+                                  <Table.Td style={{ fontWeight: 600 }}>
+                                    <Group gap={6} wrap="nowrap">
+                                      <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: getCategoryColor(row.category) }} />
+                                      <Text size="xs">{row.category}</Text>
+                                    </Group>
+                                  </Table.Td>
+                                  <Table.Td style={{ textAlign: 'right' }}>{row.count}</Table.Td>
+                                  <Table.Td style={{ textAlign: 'right', fontWeight: 600 }}>${row.total.toFixed(2)}</Table.Td>
+                                  <Table.Td style={{ textAlign: 'right' }}>${(row.total / row.count).toFixed(2)}</Table.Td>
+                                  <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#2DD4BF' }}>${(row.total / monthCount).toFixed(2)}/mo</Table.Td>
+                                </Table.Tr>
+                              ))}
+                              {avgRows.length === 0 && (
+                                <Table.Tr>
+                                  <Table.Td colSpan={5} style={{ textAlign: 'center', color: '#777', padding: '24px' }}>
+                                    No transactions found matching current filters.
+                                  </Table.Td>
+                                </Table.Tr>
+                              )}
+                            </Table.Tbody>
+                          </Table>
+                        </ScrollArea>
+                      </Paper>
+                    );
+                  })()}
+                </>
+              )}
             </Stack>
           )}
 
@@ -10869,6 +11604,7 @@ export default function App() {
                   </Stack>
                 );
               })() : (isBusinessMode || settings.incomeTrackingMode !== 'none') ? (
+              <Stack gap="lg">
               <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md">
                 <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>{isBusinessMode ? 'TOTAL REVENUE' : 'TOTAL INCOME'}</Text>
@@ -10893,7 +11629,7 @@ export default function App() {
                 <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Text size="xs" c="dimmed" fw={700}>NET CASHFLOW / SURPLUS</Text>
                   <Text size="xl" fw={800} c={incomeStats.netSavings >= 0 ? "green.4" : "red.4"} mt="xs">
-                    ${incomeStats.netSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {incomeStats.netSavings < 0 ? '-' : ''}${Math.abs(incomeStats.netSavings).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </Text>
                   <Text size="xs" c="dimmed" mt={4}>Remaining after expenses</Text>
                 </Paper>
@@ -10906,7 +11642,27 @@ export default function App() {
                   <Text size="xs" c="dimmed" mt={4}>{isBusinessMode ? 'Net margin on revenue' : 'Percent of income saved'}</Text>
                 </Paper>
               </SimpleGrid>
+
+              <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', marginTop: 0 }}>
+                <Title order={4} mb="md">Monthly Income vs. Spending Comparison</Title>
+                <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
+                      <XAxis dataKey="label" stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                      <YAxis stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                      <Tooltip content={<CustomMonthlyTooltip />} />
+                      <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
+                      <Bar isAnimationActive={false} dataKey="NetIncome" fill="#22C55E" name="Income" radius={[4, 4, 0, 0]} />
+                      <Bar isAnimationActive={false} dataKey="TotalSpending" fill="#EF4444" name="Total Spending" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </Box>
+              </Paper>
+              </Stack>
               ) : null}
+
+              {/* Personal Mode Income Breakdown */}
+              {!isBusinessMode && settings.incomeTrackingMode !== 'none' && renderIncomeBreakdownCard()}
 
               {/* Optional Giving / Tithing Planner (superseded by unified Income & Tithing view) */}
               {false && (
@@ -10967,7 +11723,7 @@ export default function App() {
                           const netCost = Math.max(0, t.amount - (t.reimbursement_amount || 0));
                           return (
                             <Table.Tr key={t.id}>
-                              <Table.Td>{t.date}</Table.Td>
+                              <Table.Td>{formatDisplayDate(t.date)}</Table.Td>
                               <Table.Td fw={600}>{t.description}</Table.Td>
                               <Table.Td>
                                 <Badge size="xs" variant="outline" color={getCategoryColor(t.category)}>
@@ -11205,12 +11961,27 @@ export default function App() {
                   </Group>
                   <Group align="center" gap="xs" style={{ flex: 1, justifyContent: 'flex-end' }} wrap="wrap">
                     <TextInput
-                      placeholder={isBusinessMode ? "Search description, vendor, customer, invoice, SKU..." : "Search description, category, user, notes..."}
+                      placeholder={isBusinessMode ? "Search description, tag, vendor, customer, invoice, SKU..." : "Search description, category, tag, user, notes..."}
                       leftSection={<IconSearch size="1rem" />}
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
                       style={{ minWidth: 200, flex: 1 }}
                     />
+                    {isBetaActive && allTags.length > 0 && (
+                      <Select
+                        size="xs"
+                        leftSection={<IconTag size="0.85rem" />}
+                        value={selectedTag}
+                        onChange={val => setSelectedTag(val || 'all')}
+                        data={[
+                          { label: 'All Tags', value: 'all' },
+                          ...allTags.map(tg => ({ label: `#${tg}`, value: tg }))
+                        ]}
+                        style={{ width: 145 }}
+                        styles={{ input: { backgroundColor: 'var(--app-bg-inset)', border: '1px solid var(--app-border)' } }}
+                        aria-label="Filter by tag"
+                      />
+                    )}
                     <Select
                       size="xs"
                       value={
@@ -11277,6 +12048,18 @@ export default function App() {
                     >
                       CSV
                     </Button>
+                    {isBetaActive && (
+                      <Button
+                        variant="light"
+                        color="cyan"
+                        size="sm"
+                        leftSection={<IconUpload size="1rem" />}
+                        onClick={openPasteCsvModal}
+                        title="Paste CSV plain text from ChatGPT/Claude/Gemini and preview before adding"
+                      >
+                        Paste CSV
+                      </Button>
+                    )}
                     <Button
                       color="green.8"
                       size="sm"
@@ -11320,7 +12103,7 @@ export default function App() {
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
-                      {paginatedTransactions.map(t => {
+                      {sortedTransactions.map(t => {
                         const txType = (t.transaction_type || 'expense').toLowerCase();
                         const linkedProd = t.inventory_item_id ? products.find(p => p.id === Number(t.inventory_item_id)) : null;
                         const isRevenue = isNonExpenseIncome(t);
@@ -11329,7 +12112,7 @@ export default function App() {
 
                         return (
                           <Table.Tr key={t.id}>
-                            <Table.Td style={{ whiteSpace: 'nowrap' }}>{t.date}</Table.Td>
+                            <Table.Td style={{ whiteSpace: 'nowrap' }}>{formatDisplayDate(t.date)}</Table.Td>
                             {isBusinessMode && (
                               <Table.Td>
                                 <Badge
@@ -11349,6 +12132,19 @@ export default function App() {
                             <Table.Td>
                               <Group gap={6} align="center" wrap="wrap">
                                 <Text size="sm" fw={600}>{t.description}</Text>
+                                {isBetaActive && t.tag && (
+                                  <Badge
+                                    size="xs"
+                                    variant="light"
+                                    color="grape"
+                                    leftSection={<IconTag size="0.65rem" />}
+                                    style={{ cursor: 'pointer' }}
+                                    title={`Filter log by tag "${t.tag}"`}
+                                    onClick={() => setSelectedTag(prev => (prev.toLowerCase() === t.tag.toLowerCase() ? 'all' : t.tag))}
+                                  >
+                                    {t.tag}
+                                  </Badge>
+                                )}
                                 {isPartOfSplit && (
                                   <Badge
                                     size="xs"
@@ -11617,21 +12413,6 @@ export default function App() {
                     </Table.Tbody>
                   </Table>
                 </ScrollArea>
-
-                {totalPages > 1 && (
-                  <Group justify="space-between" mt="md" align="center" wrap="wrap">
-                    <Text size="xs" c="dimmed">
-                      Showing {((activePage - 1) * PAGE_SIZE) + 1}–{Math.min(activePage * PAGE_SIZE, sortedTransactions.length)} of {sortedTransactions.length} records
-                    </Text>
-                    <Pagination
-                      value={activePage}
-                      onChange={setActivePage}
-                      total={totalPages}
-                      size="sm"
-                      color="teal"
-                    />
-                  </Group>
-                )}
               </Paper>
             </Stack>
           )}
@@ -11969,12 +12750,12 @@ export default function App() {
                     </Group>
                     {r.day && (
                       <Text size="xs" c="dimmed">
-                        Schedule: {sched ? sched.label : r.day}{nextRun ? ` · Next: ${nextRun}` : ''}
+                        Schedule: {sched ? sched.label : r.day}{nextRun ? ` · Next: ${formatDisplayDate(nextRun)}` : ''}
                       </Text>
                     )}
                     {r.last_logged_date && (
                       <Text size="xs" c="dimmed">
-                        Last auto-logged: {r.last_logged_date}
+                        Last auto-logged: {formatDisplayDate(r.last_logged_date)}
                       </Text>
                     )}
                     {r.notes && <Text size="xs" c="dimmed" mt={4}>{r.notes}</Text>}
@@ -12083,6 +12864,7 @@ export default function App() {
                       value={assetForm.purchase_date}
                       onChange={val => setAssetForm({...assetForm, purchase_date: parseLocalDate(val)})}
                       dateParser={parseLocalDate}
+                      valueFormat="MMM Do YYYY"
                       preserveTime={false}
                     />
                   </Grid.Col>
@@ -12134,7 +12916,7 @@ export default function App() {
                       </div>
                       <Text fw={800} size="md" c="teal.4">${a.estimated_value.toFixed(2)}</Text>
                     </Group>
-                    <Text size="xs" c="dimmed">Purchase Cost: ${a.purchase_price.toFixed(2)} ({a.purchase_date})</Text>
+                    <Text size="xs" c="dimmed">Purchase Cost: ${a.purchase_price.toFixed(2)} ({formatDisplayDate(a.purchase_date)})</Text>
                     {a.description && <Text size="xs" c="dimmed" mt={4}>{a.description}</Text>}
                     <Divider my="sm" color="var(--app-border-subtle)" />
                     <Group justify="flex-end" gap="xs">
@@ -12163,8 +12945,67 @@ export default function App() {
           )}
 
           {/* VIEW: SAVINGS (PERSONAL MODE ONLY) */}
-          {!isBusinessMode && view === 'savings' && (
+          {!isBusinessMode && view === 'savings' && (() => {
+            const totalSavingsBalance = (savings || []).reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+            const netSav = incomeStats.netSavings || 0;
+            return (
             <Stack gap="xl">
+              <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Text size="xs" c="dimmed" fw={700}>RECORDED SAVINGS BALANCES</Text>
+                  <Text size="xl" fw={800} c="teal.4" mt="xs">
+                    ${totalSavingsBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </Text>
+                  <Text size="xs" c="dimmed" mt={4}>{savings.length} checkpoint{savings.length === 1 ? '' : 's'} logged</Text>
+                </Paper>
+
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Text size="xs" c="dimmed" fw={700}>PERIOD NET SAVINGS / SURPLUS</Text>
+                  <Text size="xl" fw={800} c={netSav >= 0 ? 'green.4' : 'red.4'} mt="xs">
+                    {netSav < 0 ? '-' : ''}${Math.abs(netSav).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </Text>
+                  <Text size="xs" c="dimmed" mt={4}>
+                    {settings.incomeTrackingMode === 'none' ? 'Expenses-only mode active' : 'Income minus spending for selected period'}
+                  </Text>
+                </Paper>
+
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Text size="xs" c="dimmed" fw={700}>SAVINGS RATE</Text>
+                  <Text size="xl" fw={800} c={settings.incomeTrackingMode === 'none' ? 'dimmed' : (incomeStats.savingsRate >= 20 ? 'green.4' : 'teal.4')} mt="xs">
+                    {settings.incomeTrackingMode === 'none' ? '—' : `${incomeStats.savingsRate.toFixed(1)}%`}
+                  </Text>
+                  <Text size="xs" c="dimmed" mt={4}>
+                    {settings.incomeTrackingMode === 'none' ? 'Enable income tracking to calculate' : 'Percent of income saved'}
+                  </Text>
+                </Paper>
+              </SimpleGrid>
+
+              <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
+                  <div>
+                    <Title order={4}>Monthly Savings vs. Spending</Title>
+                    <Text size="xs" c="dimmed">Monthly net savings surplus/deficit compared against total spending</Text>
+                  </div>
+                </Group>
+                {monthlyIncomeSpendingData.length === 0 ? (
+                  <Text size="sm" c="dimmed" ta="center" py="lg">No monthly transactions in the selected period.</Text>
+                ) : (
+                  <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
+                        <XAxis dataKey="label" stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                        <YAxis stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                        <ReferenceLine y={0} stroke="var(--app-border-strong)" />
+                        <Tooltip content={<CustomMonthlyTooltip />} />
+                        <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
+                        <Bar isAnimationActive={false} dataKey="Savings" fill="#14B8A6" name="Net Savings" radius={[4, 4, 0, 0]} />
+                        <Bar isAnimationActive={false} dataKey="TotalSpending" fill="#EF4444" name="Total Spending" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </Box>
+                )}
+              </Paper>
+
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                 <Title order={4} mb="md">Record Savings Account Balance</Title>
                 <Grid>
@@ -12183,6 +13024,7 @@ export default function App() {
                       value={savingForm.date}
                       onChange={val => setSavingForm({...savingForm, date: parseLocalDate(val)})}
                       dateParser={parseLocalDate}
+                      valueFormat="MMM Do YYYY"
                       preserveTime={false}
                     />
                   </Grid.Col>
@@ -12227,7 +13069,7 @@ export default function App() {
                   <Table.Tbody>
                     {savings.map(s => (
                       <Table.Tr key={s.id}>
-                        <Table.Td>{s.date}</Table.Td>
+                        <Table.Td>{formatDisplayDate(s.date)}</Table.Td>
                         <Table.Td fw={600}>{s.account_name}</Table.Td>
                         <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#2DD4BF' }}>
                           ${s.amount.toFixed(2)}
@@ -12251,7 +13093,8 @@ export default function App() {
                 </Table>
               </ScrollArea>
             </Stack>
-          )}
+            );
+          })()}
 
           {/* VIEW: BUSINESS RESERVES & SAVINGS */}
           {isBusinessMode && view === 'savings' && (() => {
@@ -12262,11 +13105,7 @@ export default function App() {
             const savingsRate = businessStats.savingsRate || 0;
 
             // Find sales transactions to show automatic reserve allocation history
-            const salesTransactions = filteredTransactions.filter(t => {
-              const txType = (t.transaction_type || '').toLowerCase();
-              const catLower = (t.category || '').toLowerCase();
-              return txType === 'sale' || catLower === 'income' || catLower === 'sales / revenue';
-            });
+            const salesTransactions = filteredTransactions.filter(t => isIncomeOrSale(t));
             const reserveSharePct = netCashBalance > 0 ? Math.min(100, Math.max(0, (totalReservesSaved / netCashBalance) * 100)) : 0;
             const operatingSharePct = Math.max(0, 100 - reserveSharePct);
 
@@ -12579,7 +13418,7 @@ export default function App() {
                           if (reserveCut <= 0) return null;
                           return (
                             <Table.Tr key={t.id}>
-                              <Table.Td style={{ fontFamily: 'monospace', fontSize: '12px' }}>{t.date}</Table.Td>
+                              <Table.Td style={{ fontFamily: 'monospace', fontSize: '12px', whiteSpace: 'nowrap' }}>{formatDisplayDate(t.date)}</Table.Td>
                               <Table.Td>
                                 <Text size="xs" fw={600}>{t.customer || t.description || 'Customer Sale'}</Text>
                                 {t.customer && t.description && t.customer !== t.description && (
@@ -12630,7 +13469,10 @@ export default function App() {
                         firstDayOfWeek={0}
                         label="Update Date"
                         value={savingForm.date}
-                        onChange={val => setSavingForm({...savingForm, date: val})}
+                        onChange={val => setSavingForm({...savingForm, date: parseLocalDate(val)})}
+                        dateParser={parseLocalDate}
+                        valueFormat="MMM Do YYYY"
+                        preserveTime={false}
                       />
                     </Grid.Col>
                     <Grid.Col span={{ base: 6, md: 4 }}>
@@ -12657,6 +13499,50 @@ export default function App() {
                       </Group>
                     </Grid.Col>
                   </Grid>
+                </Paper>
+
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Title order={4}>Business Bank Savings Checkpoints History</Title>
+                    <Badge variant="light" color="orange">{savings.length} Checkpoint{savings.length === 1 ? '' : 's'}</Badge>
+                  </Group>
+                  <ScrollArea type="auto">
+                    <Table striped highlightOnHover>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>Date</Table.Th>
+                          <Table.Th>Account</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Balance</Table.Th>
+                          <Table.Th>Notes</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {savings.map(s => (
+                          <Table.Tr key={s.id}>
+                            <Table.Td style={{ whiteSpace: 'nowrap' }}>{formatDisplayDate(s.date)}</Table.Td>
+                            <Table.Td fw={600}>{s.account_name}</Table.Td>
+                            <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#F97316' }}>
+                              ${Number(s.amount || 0).toFixed(2)}
+                            </Table.Td>
+                            <Table.Td size="xs" c="dimmed">{s.notes || '-'}</Table.Td>
+                            <Table.Td style={{ textAlign: 'right' }}>
+                              <ActionIcon variant="subtle" color="red" size="sm" onClick={() => handleDeleteSaving(s.id)}>
+                                <IconTrash size="1rem" />
+                              </ActionIcon>
+                            </Table.Td>
+                          </Table.Tr>
+                        ))}
+                        {savings.length === 0 && (
+                          <Table.Tr>
+                            <Table.Td colSpan={5} style={{ textAlign: 'center', color: '#777', padding: '16px' }}>
+                              No bank savings checkpoints recorded yet.
+                            </Table.Td>
+                          </Table.Tr>
+                        )}
+                      </Table.Tbody>
+                    </Table>
+                  </ScrollArea>
                 </Paper>
               </Stack>
             );
@@ -13840,6 +14726,296 @@ export default function App() {
                 </Group>
               </Paper>
 
+              {/* Tags & Conditions (Auto-Fill Rules) - v2.5.5b Beta */}
+              {isBetaActive && (() => {
+                const tagSettingKey = isBusinessMode ? 'businessTags' : 'customTags';
+                const savedTags = settings[tagSettingKey] || [];
+                const scopedConditions = (settings.tagConditions || []).filter(r => (r.scope || 'personal') === ledgerScope);
+                const categoryChoices = isBusinessMode
+                  ? (settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES)
+                  : (settings.customCategories || Object.keys(CATEGORY_COLORS));
+
+                const handleSaveCondition = () => {
+                  const cleanTag = (conditionForm.tag || '').trim();
+                  if (!cleanTag) return;
+                  const hasAction = Boolean(
+                    conditionForm.category ||
+                    (!isBusinessMode && conditionForm.necessity !== '') ||
+                    (isBusinessMode && conditionForm.department) ||
+                    conditionForm.method
+                  );
+                  if (!hasAction) return;
+
+                  // Ensure the tag also exists in saved tags
+                  const nextTags = savedTags.some(t => t.toLowerCase() === cleanTag.toLowerCase())
+                    ? savedTags
+                    : [...savedTags, cleanTag];
+
+                  const existing = settings.tagConditions || [];
+                  // Replace existing condition for the same scope + tag (case-insensitive)
+                  const filtered = existing.filter(
+                    r => !((r.scope || 'personal') === ledgerScope && (r.tag || '').trim().toLowerCase() === cleanTag.toLowerCase())
+                  );
+                  const newRule = {
+                    id: `cond_${Date.now()}`,
+                    scope: ledgerScope,
+                    tag: cleanTag,
+                    category: conditionForm.category || '',
+                    necessity: !isBusinessMode && conditionForm.necessity !== '' ? Number(conditionForm.necessity) : '',
+                    department: isBusinessMode ? (conditionForm.department || '') : '',
+                    method: conditionForm.method || ''
+                  };
+                  updateAndSyncSettings({
+                    ...settings,
+                    [tagSettingKey]: nextTags,
+                    tagConditions: [...filtered, newRule]
+                  });
+                  setConditionForm({ tag: '', category: '', necessity: '', department: '', method: '' });
+                };
+
+                const handleDeleteCondition = (condId) => {
+                  const nextConds = (settings.tagConditions || []).filter(r => r.id !== condId);
+                  updateAndSyncSettings({ ...settings, tagConditions: nextConds });
+                };
+
+                return (
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="xs">
+                      <Group gap="xs">
+                        <ThemeIcon variant="light" color="grape" size="sm">
+                          <IconTag size="1rem" />
+                        </ThemeIcon>
+                        <Title order={4}>Tags &amp; Conditions (Auto-Fill Rules)</Title>
+                        <Badge size="xs" variant="light" color="yellow">v2.5.5b BETA</Badge>
+                      </Group>
+                      <Badge size="xs" variant="light" color="grape">
+                        {savedTags.length} {savedTags.length === 1 ? 'tag' : 'tags'} · {scopedConditions.length} {scopedConditions.length === 1 ? 'rule' : 'rules'}
+                      </Badge>
+                    </Group>
+                    <Text size="xs" c="dimmed" mb="md">
+                      Tags act as sub-categories (e.g. <code>MTG</code> under <strong>Fun</strong>). Start blank and add tags as you go—then create <strong>Conditions</strong> so picking a tag while logging automatically sets its Category{isBusinessMode ? ', Budget Pool,' : ', Necessity Stars,'} or Payment Method.
+                    </Text>
+
+                    {/* Manage Tags */}
+                    <Group mb="sm">
+                      <TextInput
+                        id="new-tag-input"
+                        size="xs"
+                        placeholder={isBusinessMode ? "e.g. eBay Lot, Repair Parts, Trade Show" : "e.g. MTG, Coffee, Date Night, Car Wash"}
+                        style={{ flex: 1, maxWidth: 300 }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const val = e.currentTarget.value.trim();
+                            if (!val) return;
+                            handleAddSettingOption(tagSettingKey, val);
+                            e.currentTarget.value = '';
+                          }
+                        }}
+                      />
+                      <Button
+                        size="xs"
+                        color="grape"
+                        leftSection={<IconPlus size="0.85rem" />}
+                        onClick={() => {
+                          const input = document.getElementById('new-tag-input');
+                          const val = input.value.trim();
+                          if (!val) return;
+                          handleAddSettingOption(tagSettingKey, val);
+                          input.value = '';
+                        }}
+                      >
+                        ADD TAG
+                      </Button>
+                    </Group>
+
+                    {savedTags.length === 0 ? (
+                      <Text size="xs" c="dimmed" mb="md">
+                        No tags yet. Add one above or click <strong>+</strong> inside the Tag field when logging a transaction.
+                      </Text>
+                    ) : (
+                      <Group gap="xs" wrap="wrap" mb="md">
+                        {savedTags.map(tg => (
+                          <Badge
+                            key={tg}
+                            variant="light"
+                            color="grape"
+                            size="md"
+                            leftSection={<IconTag size="0.7rem" />}
+                            rightSection={
+                              <ActionIcon
+                                variant="transparent"
+                                size="xs"
+                                color="red"
+                                onClick={() => {
+                                  const updated = { ...settings, [tagSettingKey]: savedTags.filter(x => x !== tg) };
+                                  updateAndSyncSettings(updated);
+                                }}
+                              >
+                                <IconX size="0.75rem" />
+                              </ActionIcon>
+                            }
+                          >
+                            {tg}
+                          </Badge>
+                        ))}
+                      </Group>
+                    )}
+
+                    <Divider my="sm" color="var(--app-border-subtle)" />
+
+                    {/* Tag Conditions Builder */}
+                    <Text size="xs" fw={700} c="dimmed" mb={6}>
+                      CONDITIONS — WHEN TAG IS SELECTED, AUTO-FILL:
+                    </Text>
+                    <Grid gutter="xs" align="flex-end" mb="sm">
+                      <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
+                        <CreatableDropdown
+                          size="xs"
+                          label="If Tag is..."
+                          placeholder="Pick or + add tag"
+                          value={conditionForm.tag}
+                          options={allTags}
+                          onChange={val => setConditionForm(prev => ({ ...prev, tag: val || '' }))}
+                          onAddOption={val => handleAddSettingOption(tagSettingKey, val)}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
+                        <Select
+                          size="xs"
+                          label="Set Category"
+                          placeholder="Leave unchanged"
+                          clearable
+                          searchable
+                          data={categoryChoices}
+                          value={conditionForm.category || null}
+                          onChange={val => setConditionForm(prev => ({ ...prev, category: val || '' }))}
+                        />
+                      </Grid.Col>
+                      {!isBusinessMode ? (
+                        <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
+                          <Select
+                            size="xs"
+                            label="Set Stars"
+                            placeholder="Unchanged"
+                            clearable
+                            data={[
+                              { value: '1', label: '1★ (Impulse)' },
+                              { value: '2', label: '2★ (Low)' },
+                              { value: '3', label: '3★ (Moderate)' },
+                              { value: '4', label: '4★ (Important)' },
+                              { value: '5', label: '5★ (Essential)' }
+                            ]}
+                            value={conditionForm.necessity !== '' ? String(conditionForm.necessity) : null}
+                            onChange={val => setConditionForm(prev => ({ ...prev, necessity: val || '' }))}
+                          />
+                        </Grid.Col>
+                      ) : (
+                        <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
+                          <Select
+                            size="xs"
+                            label="Set Budget Pool"
+                            placeholder="Unchanged"
+                            clearable
+                            data={(settings.budgetPools || DEFAULT_BUDGET_POOLS).map(p => p.name)}
+                            value={conditionForm.department || null}
+                            onChange={val => setConditionForm(prev => ({ ...prev, department: val || '' }))}
+                          />
+                        </Grid.Col>
+                      )}
+                      <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
+                        <Select
+                          size="xs"
+                          label="Set Method (Opt.)"
+                          placeholder="Unchanged"
+                          clearable
+                          data={allMethods}
+                          value={conditionForm.method || null}
+                          onChange={val => setConditionForm(prev => ({ ...prev, method: val || '' }))}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 4, md: 2 }}>
+                        <Button
+                          size="xs"
+                          color="teal"
+                          fullWidth
+                          leftSection={<IconPlus size="0.85rem" />}
+                          disabled={
+                            !(conditionForm.tag || '').trim() ||
+                            (!conditionForm.category && !conditionForm.method && (isBusinessMode ? !conditionForm.department : conditionForm.necessity === ''))
+                          }
+                          onClick={handleSaveCondition}
+                        >
+                          Add Rule
+                        </Button>
+                      </Grid.Col>
+                    </Grid>
+
+                    {scopedConditions.length === 0 ? (
+                      <Text size="xs" c="dimmed">
+                        No conditions yet. Example: <strong>If Tag is <code>MTG</code> → Category: <code>Fun</code> · <code>3★</code></strong>.
+                      </Text>
+                    ) : (
+                      <Stack gap={6}>
+                        {scopedConditions.map(rule => (
+                          <Group
+                            key={rule.id}
+                            justify="space-between"
+                            align="center"
+                            px="sm"
+                            py={6}
+                            wrap="wrap"
+                            gap="xs"
+                            style={{
+                              borderRadius: 8,
+                              backgroundColor: 'var(--app-bg-inset)',
+                              border: '1px solid var(--app-border)'
+                            }}
+                          >
+                            <Group gap={6} wrap="wrap" align="center">
+                              <Text size="xs" c="dimmed">If Tag is</Text>
+                              <Badge size="xs" variant="light" color="grape" leftSection={<IconTag size="0.65rem" />}>
+                                {rule.tag}
+                              </Badge>
+                              <Text size="xs" c="dimmed">→</Text>
+                              {rule.category && (
+                                <Badge size="xs" variant="outline" color="orange">
+                                  Category: {rule.category}
+                                </Badge>
+                              )}
+                              {!isBusinessMode && rule.necessity !== '' && rule.necessity !== null && rule.necessity !== undefined && (
+                                <Badge size="xs" variant="light" color="yellow">
+                                  {rule.necessity}★
+                                </Badge>
+                              )}
+                              {isBusinessMode && rule.department && (
+                                <Badge size="xs" variant="light" color="cyan">
+                                  Pool: {rule.department}
+                                </Badge>
+                              )}
+                              {rule.method && (
+                                <Badge size="xs" variant="light" color="gray">
+                                  Method: {rule.method}
+                                </Badge>
+                              )}
+                            </Group>
+                            <ActionIcon
+                              size="xs"
+                              variant="subtle"
+                              color="red"
+                              title="Delete condition"
+                              onClick={() => handleDeleteCondition(rule.id)}
+                            >
+                              <IconX size="0.8rem" />
+                            </ActionIcon>
+                          </Group>
+                        ))}
+                      </Stack>
+                    )}
+                  </Paper>
+                );
+              })()}
+
               {/* Business Profile & Department Configuration (Only shown when in Business Mode) */}
               {isBusinessMode && (
                 <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
@@ -14325,10 +15501,23 @@ export default function App() {
                     color="gray" 
                     size="sm" 
                     leftSection={<IconUpload size="1rem" />}
+                    title="Adds rows from a CSV file onto your existing transactions (never replaces them)"
                     onClick={() => document.getElementById('settings-csv-import').click()}
                   >
-                    IMPORT CSV
+                    IMPORT CSV (APPEND)
                   </Button>
+                  {isBetaActive && (
+                    <Button
+                      variant="light"
+                      color="cyan"
+                      size="sm"
+                      leftSection={<IconCopy size="1rem" />}
+                      title="Paste plain-text CSV directly from ChatGPT, Claude, or Gemini with live preview (never replaces existing transactions)"
+                      onClick={openPasteCsvModal}
+                    >
+                      PASTE CSV TEXT
+                    </Button>
+                  )}
                   <input
                     type="file"
                     id="settings-csv-import"
@@ -14589,8 +15778,8 @@ export default function App() {
                                     {k.scope === 'read_only' ? 'READ ONLY' : 'READ & WRITE'}
                                   </Badge>
                                 </Table.Td>
-                                <Table.Td>{k.created_at ? dayjs(k.created_at).format('YYYY-MM-DD') : '—'}</Table.Td>
-                                <Table.Td>{k.last_used_at ? dayjs(k.last_used_at).format('YYYY-MM-DD HH:mm') : 'Never'}</Table.Td>
+                                <Table.Td>{k.created_at ? formatDisplayDate(k.created_at) : '—'}</Table.Td>
+                                <Table.Td>{k.last_used_at ? `${formatDisplayDate(k.last_used_at)} ${dayjs(k.last_used_at).format('HH:mm')}` : 'Never'}</Table.Td>
                                 <Table.Td style={{ textAlign: 'right' }}>
                                   <Button
                                     size="compact-xs"
@@ -14672,7 +15861,11 @@ export default function App() {
                     <Text size="xs" c="dimmed" style={{ lineHeight: 1.5 }}>
                       1. Copy the system prompt below and paste it into your LLM chat.<br />
                       2. Upload one or more screenshots of your banking app or credit card transactions.<br />
-                      3. Save the LLM&apos;s CSV output as a <code>.csv</code> file, then click <strong>IMPORT CSV</strong> in <strong>Settings → Data, Import &amp; Backups</strong>.
+                      3. {isBetaActive ? (
+                        <>Copy the LLM&apos;s CSV output and click <strong>PASTE CSV TEXT</strong> below (no need to save a file!), or save as <code>.csv</code> and use <strong>IMPORT CSV (APPEND)</strong>.</>
+                      ) : (
+                        <>Save the LLM&apos;s CSV output as a <code>.csv</code> file, then click <strong>IMPORT CSV (APPEND)</strong> in <strong>Settings → Data, Import &amp; Backups</strong>.</>
+                      )}
                     </Text>
                   </Alert>
 
@@ -14691,7 +15884,7 @@ Date,Description,Amount,Category,Method,User,Necessity,Notes,Reimbursed,Reimburs
 5. Remove or replace any commas inside Description or Notes with spaces or dashes so columns never shift.
 6. Choose Category from this list (use "Income" for deposits/paychecks, or the closest match): ${cats.join(', ')}, Miscellaneous.
 7. Choose Method from this list (or closest match): ${methods.join(', ')}.
-8. Set User to "${defaultUser}", Necessity to an integer 1-5 (3 = normal, 1 = essential, 5 = discretionary), Notes to blank or short merchant note, Reimbursed to 0, and ReimbursementAmount to 0.`;
+8. Set User to "${defaultUser}", Necessity to an integer 1-5 (5 = essential, 3 = normal, 1 = discretionary/impulse), Notes to blank or short merchant note, Reimbursed to 0, and ReimbursementAmount to 0.`;
 
                     return (
                       <>
@@ -14712,18 +15905,31 @@ Date,Description,Amount,Category,Method,User,Necessity,Notes,Reimbursed,Reimburs
                           >
                             COPY LLM PROMPT
                           </Button>
-                          <Button
-                            size="xs"
-                            color="gray"
-                            variant="subtle"
-                            leftSection={<IconUpload size="0.85rem" />}
-                            onClick={() => {
-                              setOpenSettingsSections(prev => prev.includes('data-backups') ? prev : [...prev, 'data-backups']);
-                              setTimeout(() => document.getElementById('settings-csv-import')?.click(), 120);
-                            }}
-                          >
-                            IMPORT CSV NOW
-                          </Button>
+                          <Group gap="xs">
+                            {isBetaActive && (
+                              <Button
+                                size="xs"
+                                color="cyan"
+                                variant="light"
+                                leftSection={<IconUpload size="0.85rem" />}
+                                onClick={openPasteCsvModal}
+                              >
+                                PASTE CSV TEXT
+                              </Button>
+                            )}
+                            <Button
+                              size="xs"
+                              color="gray"
+                              variant="subtle"
+                              leftSection={<IconFile size="0.85rem" />}
+                              onClick={() => {
+                                setOpenSettingsSections(prev => prev.includes('data-backups') ? prev : [...prev, 'data-backups']);
+                                setTimeout(() => document.getElementById('settings-csv-import')?.click(), 120);
+                              }}
+                            >
+                              UPLOAD .CSV FILE
+                            </Button>
+                          </Group>
                         </Group>
                       </>
                     );
@@ -14958,8 +16164,26 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                     <>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                         <Group justify="space-between">
-                          <Text fw={700} size="xs">v2.5.3b</Text>
+                          <Text fw={700} size="xs">v2.5.6b</Text>
                           <Text size="xs" c="yellow.4" fw={700}>Current Beta</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Added the Paste CSV / Plain Text Import &amp; Live Preview Modal (strips markdown/chat noise, previews rows with checkboxes, flags duplicates, auto-applies Tag Conditions, strictly additive), a Continuous unpaginated Transactions Log, a Sidebar Category Filter with color dots and 1-click &ldquo;only&rdquo; / Clear toggles, friendly ordinal display dates (Dec 5th 2026) while keeping DB/API/CSV in YYYY-MM-DD, CSV normalization &amp; Tag Condition support on file uploads, and Averages/Trends/Income/Savings consistency fixes (moving Monthly Savings vs. Spending into Savings, adding Manual-mode Income vs. Spending &amp; Income Breakdown in Income &amp; Cashflow, and adding Business Bank Savings Checkpoints History in Business Savings).
+                        </Text>
+                      </Paper>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.5b</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Added Tags (blank-by-default sub-categories with + add-on-the-fly in Log Transaction, clickable Tag badges, search, and Tag filtering in the Transactions Log) and Tag Conditions (Auto-Fill Rules) in Settings → Categories, Accounts &amp; People so selecting a tag like MTG automatically sets its Category, Necessity Stars (or Budget Pool in Business Mode), and optional Payment Method.
+                        </Text>
+                      </Paper>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.3b</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
                           Full Nextcloud WebDAV API integration: encrypted App Password storage at rest, live Connection Test &amp; automatic folder creation in Settings, direct 1-click receipt/invoice uploads (up to 20 MB) and Nextcloud File Browser picker inside Log Transaction (both Personal &amp; Business modes), authenticated inline Receipt Preview Modal (images &amp; PDFs) right from the Transactions Log, and 1-click Full BudgetStar JSON Backup to Nextcloud.
@@ -15549,6 +16773,250 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
           </>
         ) : null}
       </Stack>
+    </Modal>
+
+    {/* Paste CSV / Plain Text Import & Live Preview Modal (v2.5.6b Beta) */}
+    <input
+      ref={csvModalFileInputRef}
+      type="file"
+      accept=".csv,.txt"
+      style={{ display: 'none' }}
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          setCsvPasteText(String(ev.target.result || ''));
+          setCsvPasteResult(null);
+        };
+        reader.readAsText(f);
+      }}
+    />
+    <Modal
+      opened={csvPasteModalOpen}
+      onClose={() => !csvPasteImporting && setCsvPasteModalOpen(false)}
+      title={
+        <Group gap="xs" wrap="wrap">
+          <ThemeIcon variant="light" color="cyan" size="sm">
+            <IconUpload size="0.9rem" />
+          </ThemeIcon>
+          <Text fw={700} size="sm">Paste CSV / Plain Text Import</Text>
+          <Badge size="xs" variant="light" color="teal">APPENDS ONLY — NEVER REPLACES</Badge>
+        </Group>
+      }
+      size="xl"
+      centered
+    >
+      {(() => {
+        const rows = csvPastePreview.rows;
+        const selectedCount = rows.filter(r => csvPasteSelectedKeys[r.key]).length;
+        const dupCount = rows.filter(r => r.isPossibleDuplicate).length;
+        const allSelected = rows.length > 0 && selectedCount === rows.length;
+
+        return (
+          <Stack gap="sm">
+            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+              <Text size="xs" c="dimmed">
+                Paste plain text directly from ChatGPT, Claude, or Gemini (markdown <code>```csv</code> fences and extra chat lines are stripped automatically).
+              </Text>
+              <Group gap="xs">
+                <Button
+                  size="compact-xs"
+                  variant="light"
+                  color="cyan"
+                  leftSection={<IconCopy size="0.8rem" />}
+                  onClick={handlePasteFromClipboard}
+                >
+                  Paste Clipboard
+                </Button>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  leftSection={<IconFile size="0.8rem" />}
+                  onClick={() => csvModalFileInputRef.current?.click()}
+                >
+                  Load .csv File
+                </Button>
+                {csvPasteText && (
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    color="gray"
+                    onClick={() => { setCsvPasteText(''); setCsvPasteResult(null); }}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </Group>
+            </Group>
+
+            <Textarea
+              minRows={5}
+              maxRows={8}
+              autosize
+              placeholder={`Paste ChatGPT output or raw CSV here, e.g.:\nDate,Description,Amount,Category,Method,User,Necessity,Notes\n2026-12-06,Trader Joes,64.20,Groceries,Credit Card,User 1,5,Weekly groceries`}
+              value={csvPasteText}
+              onChange={(e) => { setCsvPasteText(e.currentTarget.value); setCsvPasteResult(null); }}
+              styles={{ input: { fontFamily: 'monospace', fontSize: '0.76rem' } }}
+            />
+
+            {csvPasteResult && (
+              <Alert
+                color={csvPasteResult.ok ? 'teal' : 'red'}
+                variant="light"
+                icon={csvPasteResult.ok ? <IconCheck size="1rem" /> : <IconAlertTriangle size="1rem" />}
+              >
+                <Text size="xs">{csvPasteResult.message}</Text>
+              </Alert>
+            )}
+
+            {csvPasteText.trim().length > 0 && (
+              <>
+                <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap={6} wrap="wrap">
+                    <Badge size="xs" variant="light" color={selectedCount > 0 ? 'teal' : 'gray'}>
+                      {selectedCount} of {rows.length} selected to add
+                    </Badge>
+                    {dupCount > 0 && (
+                      <Badge size="xs" variant="light" color="orange">
+                        {dupCount} possible duplicate{dupCount === 1 ? '' : 's'}
+                      </Badge>
+                    )}
+                    {csvPastePreview.skippedCount > 0 && (
+                      <Badge size="xs" variant="light" color="gray">
+                        {csvPastePreview.skippedCount} skipped line{csvPastePreview.skippedCount === 1 ? '' : 's'}
+                      </Badge>
+                    )}
+                  </Group>
+                  {rows.length > 0 && (
+                    <Group gap="xs">
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color="gray"
+                        onClick={() => {
+                          const next = {};
+                          rows.forEach(r => { next[r.key] = !allSelected; });
+                          setCsvPasteSelectedKeys(next);
+                        }}
+                      >
+                        {allSelected ? 'Deselect All' : 'Select All'}
+                      </Button>
+                      {dupCount > 0 && (
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          color="orange"
+                          onClick={() => {
+                            const next = { ...csvPasteSelectedKeys };
+                            rows.forEach(r => { if (r.isPossibleDuplicate) next[r.key] = false; });
+                            setCsvPasteSelectedKeys(next);
+                          }}
+                        >
+                          Skip Duplicates
+                        </Button>
+                      )}
+                    </Group>
+                  )}
+                </Group>
+
+                {rows.length === 0 ? (
+                  <Alert color="yellow" variant="light" icon={<IconAlertTriangle size="1rem" />}>
+                    <Text size="xs">
+                      No valid transaction rows detected yet. Make sure each line includes at least a <strong>Date</strong>, <strong>Description</strong>, and <strong>Amount</strong> separated by commas.
+                    </Text>
+                  </Alert>
+                ) : (
+                  <ScrollArea.Autosize mah={300}>
+                    <Table striped withTableBorder styles={{ td: { fontSize: '0.78rem', padding: '6px 8px' }, th: { fontSize: '0.72rem', padding: '6px 8px' } }}>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th style={{ width: 32 }}></Table.Th>
+                          <Table.Th>Date</Table.Th>
+                          <Table.Th>Description</Table.Th>
+                          <Table.Th>Category</Table.Th>
+                          <Table.Th>Method</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Amount</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {rows.map(r => {
+                          const checked = Boolean(csvPasteSelectedKeys[r.key]);
+                          const p = r.payload;
+                          return (
+                            <Table.Tr key={r.key} style={{ opacity: checked ? 1 : 0.45 }}>
+                              <Table.Td>
+                                <Checkbox
+                                  size="xs"
+                                  checked={checked}
+                                  onChange={(e) => setCsvPasteSelectedKeys(prev => ({ ...prev, [r.key]: e.currentTarget.checked }))}
+                                />
+                              </Table.Td>
+                              <Table.Td ff="monospace" style={{ whiteSpace: 'nowrap' }}>{formatDisplayDate(p.date)}</Table.Td>
+                              <Table.Td>
+                                <Group gap={5} wrap="wrap" align="center">
+                                  <Text size="xs" fw={600}>{p.description}</Text>
+                                  {p.tag && (
+                                    <Badge size="xs" variant="light" color="grape" leftSection={<IconTag size="0.62rem" />}>
+                                      {p.tag}
+                                    </Badge>
+                                  )}
+                                  {r.isExactDuplicate ? (
+                                    <Badge size="xs" variant="filled" color="orange" title="Exact Date + Amount + Description already exists (auto-unchecked)">
+                                      Exact Duplicate
+                                    </Badge>
+                                  ) : r.isPossibleDuplicate ? (
+                                    <Badge size="xs" variant="light" color="orange" title="Same Date + Amount already exists in ledger">
+                                      Possible Duplicate
+                                    </Badge>
+                                  ) : null}
+                                  {r.ruleApplied && (
+                                    <Badge size="xs" variant="light" color="teal">Rule Applied</Badge>
+                                  )}
+                                </Group>
+                                {p.notes && <Text size="11px" c="dimmed">{p.notes}</Text>}
+                              </Table.Td>
+                              <Table.Td>
+                                <Badge size="xs" variant="outline" color="gray">{p.category}</Badge>
+                              </Table.Td>
+                              <Table.Td>{p.method || '—'}</Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace' }}>
+                                ${p.amount.toFixed(2)}
+                              </Table.Td>
+                            </Table.Tr>
+                          );
+                        })}
+                      </Table.Tbody>
+                    </Table>
+                  </ScrollArea.Autosize>
+                )}
+              </>
+            )}
+
+            <Group justify="flex-end" gap="xs" mt="xs">
+              <Button
+                size="xs"
+                variant="default"
+                disabled={csvPasteImporting}
+                onClick={() => setCsvPasteModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="xs"
+                color="teal"
+                loading={csvPasteImporting}
+                disabled={selectedCount === 0 || csvPasteImporting}
+                leftSection={<IconCheck size="0.9rem" />}
+                onClick={handleConfirmPasteCsvImport}
+              >
+                Add {selectedCount} Transaction{selectedCount === 1 ? '' : 's'} (Append)
+              </Button>
+            </Group>
+          </Stack>
+        );
+      })()}
     </Modal>
     </>
   );
