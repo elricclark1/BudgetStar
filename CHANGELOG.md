@@ -26,7 +26,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Transaction Tags (Sub-Categories)**: Added a blank-by-default **Tag (Sub-Category)** `CreatableDropdown` (`+` add-on-the-fly) to **Log Transaction** (Personal & Business modes), clickable `#Tag` badges in the **Transactions Log**, tag search, and a Tag filter selector.
-- **Tag Conditions (Auto-Fill Rules)**: Added a **Tags & Conditions (Auto-Fill Rules)** manager in **Settings → Categories, Accounts & People** so users can define rules like *"If Tag is `MTG` → Category: `Fun`, `3★`"* (or Budget Pool in Business Mode, plus optional Payment Method) that automatically apply while logging a transaction.
+- **Tag Conditions (Auto-Fill Rules)**: Added a **Tags & Conditions (Auto-Fill Rules)** manager in **Settings → Categories, Accounts & People** so users can define rules like *"If Tag is `Decoration` → Category: `Living/Utilities`, `3★`"* (or Budget Pool in Business Mode, plus optional Payment Method) that automatically apply while logging a transaction.
 
 ## [v2.5.4] - 2026-12-05
 

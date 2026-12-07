@@ -7138,7 +7138,7 @@ export default function App() {
                   <Grid.Col span={{ base: 6, md: 4 }}>
                     <CreatableDropdown
                       label="Tag (Sub-Category)"
-                      placeholder="Type or + to add tag (e.g. MTG)"
+                      placeholder="Type or + to add tag (e.g. Decoration)"
                       addPlaceholder="Type tag name and press + or Enter"
                       value={form.tag || ''}
                       options={allTags}
@@ -14793,7 +14793,7 @@ export default function App() {
                       </Badge>
                     </Group>
                     <Text size="xs" c="dimmed" mb="md">
-                      Tags act as sub-categories (e.g. <code>MTG</code> under <strong>Fun</strong>). Start blank and add tags as you go—then create <strong>Conditions</strong> so picking a tag while logging automatically sets its Category{isBusinessMode ? ', Budget Pool,' : ', Necessity Stars,'} or Payment Method.
+                      Tags act as sub-categories (e.g. <code>Decoration</code> under <strong>Living/Utilities</strong>). Start blank and add tags as you go—then create <strong>Conditions</strong> so picking a tag while logging automatically sets its Category{isBusinessMode ? ', Budget Pool,' : ', Necessity Stars,'} or Payment Method.
                     </Text>
 
                     {/* Manage Tags */}
@@ -14801,7 +14801,7 @@ export default function App() {
                       <TextInput
                         id="new-tag-input"
                         size="xs"
-                        placeholder={isBusinessMode ? "e.g. eBay Lot, Repair Parts, Trade Show" : "e.g. MTG, Coffee, Date Night, Car Wash"}
+                        placeholder={isBusinessMode ? "e.g. eBay Lot, Repair Parts, Trade Show" : "e.g. Decoration, Coffee, Date Night, Car Wash"}
                         style={{ flex: 1, maxWidth: 300 }}
                         onKeyDown={e => {
                           if (e.key === 'Enter') {
@@ -14953,7 +14953,7 @@ export default function App() {
 
                     {scopedConditions.length === 0 ? (
                       <Text size="xs" c="dimmed">
-                        No conditions yet. Example: <strong>If Tag is <code>MTG</code> → Category: <code>Fun</code> · <code>3★</code></strong>.
+                        No conditions yet. Example: <strong>If Tag is <code>Decoration</code> → Category: <code>Living/Utilities</code> · <code>3★</code></strong>.
                       </Text>
                     ) : (
                       <Stack gap={6}>
@@ -16177,7 +16177,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                           <Text size="xs" c="dimmed">December 2026</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
-                          Added Tags (blank-by-default sub-categories with + add-on-the-fly in Log Transaction, clickable Tag badges, search, and Tag filtering in the Transactions Log) and Tag Conditions (Auto-Fill Rules) in Settings → Categories, Accounts &amp; People so selecting a tag like MTG automatically sets its Category, Necessity Stars (or Budget Pool in Business Mode), and optional Payment Method.
+                          Added Tags (blank-by-default sub-categories with + add-on-the-fly in Log Transaction, clickable Tag badges, search, and Tag filtering in the Transactions Log) and Tag Conditions (Auto-Fill Rules) in Settings → Categories, Accounts &amp; People so selecting a tag like Decoration automatically sets its Category, Necessity Stars (or Budget Pool in Business Mode), and optional Payment Method.
                         </Text>
                       </Paper>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
