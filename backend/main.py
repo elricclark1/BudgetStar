@@ -30,7 +30,7 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="BudgetStar API",
-    version="2.5.4",
+    version="2.6.0",
     description="Clean, open-source personal & business finance, inventory, budgeting, and asset tracking API.",
     root_path=os.environ.get("API_ROOT_PATH", "/api"),
 )
@@ -278,7 +278,7 @@ def get_db():
 # Health check
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "BudgetStar", "version": "2.5.4"}
+    return {"status": "ok", "app": "BudgetStar", "version": "2.6.0"}
 
 # --- User Settings & UI Preferences ---
 
@@ -295,7 +295,7 @@ def get_user_settings(
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.6.0b" if beta_eligible else "2.5.4",
+            "activeVersion": "2.6.0",
         }
     try:
         data = json.loads(setting.settings_json)
@@ -311,17 +311,17 @@ def get_user_settings(
         data["isBetaEligible"] = is_eligible
         if not is_eligible:
             data["betaEnabled"] = False
-            data["activeVersion"] = "2.5.4"
+            data["activeVersion"] = "2.6.0"
         else:
             if "betaEnabled" not in data:
                 data["betaEnabled"] = True
-            data["activeVersion"] = "2.6.0b" if data["betaEnabled"] else "2.5.4"
+            data["activeVersion"] = "2.6.0"
         return data
     except Exception:
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.6.0b" if beta_eligible else "2.5.4",
+            "activeVersion": "2.6.0",
         }
 
 @app.put("/settings/")

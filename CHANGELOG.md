@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.6.0] - 2026-12-20
+
+Major public release promoting the full **v2.5.5b–v2.6.0b** beta suite to all users, along with modular Business workspace toggles, unified Budget Pools & Reserves, universal `+` dropdowns, stacked Personal Savings vs. Spending charts, and Light Mode polish.
+
+### Highlights
+- **Modular Business Feature & Field Toggles (Small ↔ Large Business Flexibility)**:
+  - Per-workspace toggles for **Physical & Storage Locations**, **Listing Channels**, **Tested / Condition Status**, **Categories**, **SKU / Asset Codes**, **Tools & Equipment Tracking**, **Business Miles Driven**, and **Invoice / Order Ref #** — accessible from both the live **Fields** bar on **Inventory** and **Settings → Business Workspace Configuration**.
+  - Brand-new Business workspaces start clean and minimal (only **Categories** enabled by default) while existing workspaces preserve their active fields and data.
+- **Merged Business "Budget Pools & Reserves" Tab + Inline Pool Editing**:
+  - Combined **Department Budget Pools** and **Reserves & Savings** into one unified **Budget Pools & Reserves** tab with sub-tabs for **Budget Pools** and **Reserves & Checkpoints**, plus an **Edit** modal on every pool card to rename, recolor, update descriptions, or switch between **Budget Pool** and **Savings Reserve** without deleting.
+- **Universal "+" Method (`CreatableDropdown`) & Blank-by-Default Business Dropdowns**:
+  - Made all Business dropdown lists blank-by-default (`sourceLocations`, `listingChannels`, `inventoryCategories`, `toolCategories`, `toolLocations`, `businessLocations`, `businessVendors`, `businessSources`, plus generic `My Business` default name) and rolled out the polished `+` `CreatableDropdown` across Listing Channels, Quick-Create Categories, Personal Categories, Split Breakdown, Recurring Expenses, and Tag Conditions.
+  - Unified Transaction **Channel** with Inventory **Listing Channels** and added a **Business Dropdown Lists** manager in Settings (Physical Locations, Channels, Product Categories, Vendors, Tool Categories, Tool Locations).
+- **Tags, Auto-Fill Tag Conditions & Paste CSV Preview (Promoted to All Users)**:
+  - Promoted transaction **Tags** + **Tag Conditions (Auto-Fill Rules)**, **Paste CSV / Plain Text Import & Live Preview** (with duplicate flagging & LLM markdown cleanup), **Continuous Transactions Log**, **Sidebar Category Filter**, and **Friendly Ordinal Display Dates** to all public users.
+- **Personal Charts, Settings Sync & Light Mode Polish**:
+  - Updated **Monthly Savings vs. Spending** bar graphs on both Personal **Savings** and **Income & Cashflow / Income & Tithing** pages to stacked green (Savings) + red (Spending) bars.
+  - Fixed Light Mode unchecked `Switch` toggle contrast, undefined `--app-text-primary` references, and dark-tinted panels inside Budget Pools & Reserves.
+  - Fixed **Settings → Business Funding & Payment Methods** & **Categories** to stay in sync with ledger transactions (excluding synthetic `Internal` transfer markers), hid redundant `Shared` / profile badges on Goals & Assets when multi-user mode is off, and bumped PWA Service Worker cache to `v2.6.0`.
+
 ## [v2.6.0b] - 2026-12-20
 
 ### Added

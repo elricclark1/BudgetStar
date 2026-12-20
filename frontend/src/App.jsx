@@ -373,9 +373,9 @@ const getDefaultNecessityForCategory = (categoryName, customMap = null) => {
   return 4;
 };
 
-const STABLE_VERSION = '2.5.4';
-const BETA_VERSION = '2.6.0b';
-const APP_VERSION = BETA_VERSION;
+const STABLE_VERSION = '2.6.0';
+const BETA_VERSION = '2.6.0';
+const APP_VERSION = STABLE_VERSION;
 
 // Allowlist of Clerk account emails that have access to the Beta channel (v2.4.3b)
 const BETA_ALLOWED_EMAILS = [
@@ -4728,7 +4728,7 @@ export default function App() {
       );
     }
 
-    if (isBetaActive && selectedTag && selectedTag !== 'all') {
+    if (selectedTag && selectedTag !== 'all') {
       const targetTag = selectedTag.toLowerCase();
       result = result.filter(t => (t.tag || '').trim().toLowerCase() === targetTag);
     }
@@ -5133,7 +5133,7 @@ export default function App() {
     if (selectedMethods.length > 0) {
       filteredForIncome = filteredForIncome.filter(t => selectedMethods.includes(t.method));
     }
-    if (isBetaActive && selectedTag && selectedTag !== 'all') {
+    if (selectedTag && selectedTag !== 'all') {
       const targetTag = selectedTag.toLowerCase();
       filteredForIncome = filteredForIncome.filter(t => (t.tag || '').trim().toLowerCase() === targetTag);
     }
@@ -5205,7 +5205,7 @@ export default function App() {
     if (selectedMethods.length > 0) {
       filtered = filtered.filter(t => selectedMethods.includes(t.method));
     }
-    if (isBetaActive && selectedTag && selectedTag !== 'all') {
+    if (selectedTag && selectedTag !== 'all') {
       const targetTag = selectedTag.toLowerCase();
       filtered = filtered.filter(t => (t.tag || '').trim().toLowerCase() === targetTag);
     }
@@ -7360,7 +7360,7 @@ export default function App() {
                     />
                   </Grid.Col>
                 )}
-                {isBetaActive && !(isBusinessMode && form.transaction_type === 'transfer') && (
+                {!(isBusinessMode && form.transaction_type === 'transfer') && (
                   <Grid.Col span={{ base: 6, md: 4 }}>
                     <CreatableDropdown
                       label="Tag (Sub-Category)"
@@ -11246,7 +11246,7 @@ export default function App() {
 
                       <Stack gap="sm">
                         {livePools.map((pool) => (
-                          <Paper key={pool.name} p="xs" withBorder style={{ backgroundColor: 'rgba(255,255,255,0.02)', borderColor: pool.isOverBudget ? '#EF4444' : 'var(--app-border)' }}>
+                          <Paper key={pool.name} p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: pool.isOverBudget ? '#EF4444' : 'var(--app-border)' }}>
                             <Group justify="space-between" align="center">
                               <Group gap="xs">
                                 <Box style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: POOL_COLOR_MAP[pool.color] || '#14B8A6' }} />
@@ -11399,7 +11399,7 @@ export default function App() {
                             </Group>
 
                             {/* Highlighted Live Pool Balance */}
-                            <Paper p="xs" my="xs" withBorder style={{ backgroundColor: pool.isSavingsPool ? 'rgba(249, 115, 22, 0.08)' : 'rgba(0,0,0,0.2)', borderColor: pool.isOverBudget ? '#EF4444' : (pool.isSavingsPool ? '#F97316' : 'var(--app-border)') }}>
+                            <Paper p="xs" my="xs" withBorder style={{ backgroundColor: pool.isSavingsPool ? 'rgba(249, 115, 22, 0.08)' : 'var(--app-bg-inset)', borderColor: pool.isOverBudget ? '#EF4444' : (pool.isSavingsPool ? '#F97316' : 'var(--app-border)') }}>
                               <Text size="10px" fw={700} c={pool.isOverBudget ? 'red.4' : (pool.isSavingsPool ? 'orange.4' : 'dimmed')} style={{ letterSpacing: '0.04em' }}>
                                 {pool.isSavingsPool ? 'PROTECTED RESERVE BALANCE' : 'REMAINING POOL BALANCE'}
                               </Text>
@@ -11546,7 +11546,7 @@ export default function App() {
                   </SimpleGrid>
 
                   {/* Visual Allocation Split Bar */}
-                  <Paper p="sm" mt="md" withBorder style={{ backgroundColor: 'rgba(0,0,0,0.2)', borderColor: 'var(--app-border)' }}>
+                  <Paper p="sm" mt="md" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border)' }}>
                     <Group justify="space-between" mb={6}>
                       <Text size="xs" fw={700} style={{ letterSpacing: '0.04em' }}>
                         CASH FLOW PARTITION: SAVINGS RESERVES VS. OPERATING CAPITAL
@@ -12651,13 +12651,13 @@ export default function App() {
                           <Title order={4} mb="md">Tithing &amp; Income Inference Guide</Title>
                           <Stack gap="sm">
                             <Text size="xs" c="dimmed" style={{ lineHeight: 1.6 }}>
-                              <strong style={{ color: 'var(--app-text-primary)' }}>1. The {pct}% Principle:</strong> BudgetStar infers your total Gross Income by multiplying logged <strong>Tithing</strong> transactions by {Number.isInteger(grossMult) ? grossMult : grossMult.toFixed(2)}.
+                              <strong style={{ color: 'var(--app-text)' }}>1. The {pct}% Principle:</strong> BudgetStar infers your total Gross Income by multiplying logged <strong>Tithing</strong> transactions by {Number.isInteger(grossMult) ? grossMult : grossMult.toFixed(2)}.
                             </Text>
                             <Text size="xs" c="dimmed" style={{ lineHeight: 1.6 }}>
-                              <strong style={{ color: 'var(--app-text-primary)' }}>2. Net Take-Home ({netPct}%):</strong> Net Income is calculated as Gross Income minus Tithing Paid, showing how much remains for expenses and savings.
+                              <strong style={{ color: 'var(--app-text)' }}>2. Net Take-Home ({netPct}%):</strong> Net Income is calculated as Gross Income minus Tithing Paid, showing how much remains for expenses and savings.
                             </Text>
                             <Text size="xs" c="dimmed" style={{ lineHeight: 1.6 }}>
-                              <strong style={{ color: 'var(--app-text-primary)' }}>3. Clean Spending Ratios:</strong> Total Expenses and your 3-month variable pacing baseline automatically exclude Tithing payments so donations are never counted as expenses.
+                              <strong style={{ color: 'var(--app-text)' }}>3. Clean Spending Ratios:</strong> Total Expenses and your 3-month variable pacing baseline automatically exclude Tithing payments so donations are never counted as expenses.
                             </Text>
                           </Stack>
                         </Paper>
@@ -12995,13 +12995,13 @@ export default function App() {
                       <Title order={4} mb="md">Tithing &amp; Income Inference Guide</Title>
                       <Stack gap="sm">
                         <Text size="xs" c="dimmed" style={{ lineHeight: 1.6 }}>
-                          <strong style={{ color: 'var(--app-text-primary)' }}>1. The {pct}% Principle:</strong> BudgetStar infers your total Gross Income by multiplying logged <strong>Tithing</strong> transactions by {Number.isInteger(grossMult) ? grossMult : grossMult.toFixed(2)}.
+                          <strong style={{ color: 'var(--app-text)' }}>1. The {pct}% Principle:</strong> BudgetStar infers your total Gross Income by multiplying logged <strong>Tithing</strong> transactions by {Number.isInteger(grossMult) ? grossMult : grossMult.toFixed(2)}.
                         </Text>
                         <Text size="xs" c="dimmed" style={{ lineHeight: 1.6 }}>
-                          <strong style={{ color: 'var(--app-text-primary)' }}>2. Net Take-Home ({netPct}%):</strong> Net Income is calculated as Gross Income minus Tithing Paid, showing how much remains for living expenses and savings.
+                          <strong style={{ color: 'var(--app-text)' }}>2. Net Take-Home ({netPct}%):</strong> Net Income is calculated as Gross Income minus Tithing Paid, showing how much remains for living expenses and savings.
                         </Text>
                         <Text size="xs" c="dimmed" style={{ lineHeight: 1.6 }}>
-                          <strong style={{ color: 'var(--app-text-primary)' }}>3. Clean Living Ratios:</strong> Living Spending and your 3-month variable pacing baseline automatically exclude Tithing payments so lump-sum donations never distort daily spending targets.
+                          <strong style={{ color: 'var(--app-text)' }}>3. Clean Living Ratios:</strong> Living Spending and your 3-month variable pacing baseline automatically exclude Tithing payments so lump-sum donations never distort daily spending targets.
                         </Text>
                       </Stack>
                     </Paper>
@@ -13039,7 +13039,7 @@ export default function App() {
                       onChange={e => setSearchQuery(e.target.value)}
                       style={{ minWidth: 200, flex: 1 }}
                     />
-                    {isBetaActive && allTags.length > 0 && (
+                    {allTags.length > 0 && (
                       <Select
                         size="xs"
                         leftSection={<IconTag size="0.85rem" />}
@@ -13120,18 +13120,16 @@ export default function App() {
                     >
                       CSV
                     </Button>
-                    {isBetaActive && (
-                      <Button
-                        variant="light"
-                        color="cyan"
-                        size="sm"
-                        leftSection={<IconUpload size="1rem" />}
-                        onClick={openPasteCsvModal}
-                        title="Paste CSV plain text from ChatGPT/Claude/Gemini and preview before adding"
-                      >
-                        Paste CSV
-                      </Button>
-                    )}
+                    <Button
+                      variant="light"
+                      color="cyan"
+                      size="sm"
+                      leftSection={<IconUpload size="1rem" />}
+                      onClick={openPasteCsvModal}
+                      title="Paste CSV plain text from ChatGPT/Claude/Gemini and preview before adding"
+                    >
+                      Paste CSV
+                    </Button>
                     <Button
                       color="green.8"
                       size="sm"
@@ -13204,7 +13202,7 @@ export default function App() {
                             <Table.Td>
                               <Group gap={6} align="center" wrap="wrap">
                                 <Text size="sm" fw={600}>{t.description}</Text>
-                                {isBetaActive && t.tag && (
+                                {t.tag && (
                                   <Badge
                                     size="xs"
                                     variant="light"
@@ -15469,8 +15467,8 @@ export default function App() {
                 );
               })()}
 
-              {/* Tags & Conditions (Auto-Fill Rules) - v2.5.5b Beta */}
-              {isBetaActive && (() => {
+              {/* Tags & Conditions (Auto-Fill Rules) */}
+              {(() => {
                 const tagSettingKey = isBusinessMode ? 'businessTags' : 'customTags';
                 const savedTags = settings[tagSettingKey] || [];
                 const scopedConditions = (settings.tagConditions || []).filter(r => (r.scope || 'personal') === ledgerScope);
@@ -15529,7 +15527,6 @@ export default function App() {
                           <IconTag size="1rem" />
                         </ThemeIcon>
                         <Title order={4}>Tags &amp; Conditions (Auto-Fill Rules)</Title>
-                        <Badge size="xs" variant="light" color="yellow">v2.5.5b BETA</Badge>
                       </Group>
                       <Badge size="xs" variant="light" color="grape">
                         {savedTags.length} {savedTags.length === 1 ? 'tag' : 'tags'} · {scopedConditions.length} {scopedConditions.length === 1 ? 'rule' : 'rules'}
@@ -16497,18 +16494,16 @@ export default function App() {
                   >
                     IMPORT CSV (APPEND)
                   </Button>
-                  {isBetaActive && (
-                    <Button
-                      variant="light"
-                      color="cyan"
-                      size="sm"
-                      leftSection={<IconCopy size="1rem" />}
-                      title="Paste plain-text CSV directly from ChatGPT, Claude, or Gemini with live preview (never replaces existing transactions)"
-                      onClick={openPasteCsvModal}
-                    >
-                      PASTE CSV TEXT
-                    </Button>
-                  )}
+                  <Button
+                    variant="light"
+                    color="cyan"
+                    size="sm"
+                    leftSection={<IconCopy size="1rem" />}
+                    title="Paste plain-text CSV directly from ChatGPT, Claude, or Gemini with live preview (never replaces existing transactions)"
+                    onClick={openPasteCsvModal}
+                  >
+                    PASTE CSV TEXT
+                  </Button>
                   <input
                     type="file"
                     id="settings-csv-import"
@@ -16852,11 +16847,7 @@ export default function App() {
                     <Text size="xs" c="dimmed" style={{ lineHeight: 1.5 }}>
                       1. Copy the system prompt below and paste it into your LLM chat.<br />
                       2. Upload one or more screenshots of your banking app or credit card transactions.<br />
-                      3. {isBetaActive ? (
-                        <>Copy the LLM&apos;s CSV output and click <strong>PASTE CSV TEXT</strong> below (no need to save a file!), or save as <code>.csv</code> and use <strong>IMPORT CSV (APPEND)</strong>.</>
-                      ) : (
-                        <>Save the LLM&apos;s CSV output as a <code>.csv</code> file, then click <strong>IMPORT CSV (APPEND)</strong> in <strong>Settings → Data, Import &amp; Backups</strong>.</>
-                      )}
+                      3. Copy the LLM&apos;s CSV output and click <strong>PASTE CSV TEXT</strong> below (no need to save a file!), or save as <code>.csv</code> and use <strong>IMPORT CSV (APPEND)</strong>.
                     </Text>
                   </Alert>
 
@@ -16897,17 +16888,15 @@ Date,Description,Amount,Category,Method,User,Necessity,Notes,Reimbursed,Reimburs
                             COPY LLM PROMPT
                           </Button>
                           <Group gap="xs">
-                            {isBetaActive && (
-                              <Button
-                                size="xs"
-                                color="cyan"
-                                variant="light"
-                                leftSection={<IconUpload size="0.85rem" />}
-                                onClick={openPasteCsvModal}
-                              >
-                                PASTE CSV TEXT
-                              </Button>
-                            )}
+                            <Button
+                              size="xs"
+                              color="cyan"
+                              variant="light"
+                              leftSection={<IconUpload size="0.85rem" />}
+                              onClick={openPasteCsvModal}
+                            >
+                              PASTE CSV TEXT
+                            </Button>
                             <Button
                               size="xs"
                               color="gray"
@@ -17114,10 +17103,10 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                   </Group>
                   <Stack gap="xs">
                     <Text size="xs" c="dimmed" style={{ lineHeight: 1.55 }}>
-                      <strong style={{ color: 'var(--app-text-primary)' }}>The Hardware Reality:</strong> Serpilas does not run in a hyperscale enterprise data center. It is hosted on two refurbished consumer desktop computers (<em>Susan</em> and <em>Lenny</em>) with minimal RAID configuration out of a personal home workshop. Because consumer hardware can experience drive failure, power flickers, or physical wear over time, data integrity and 100% permanence cannot be insured against hardware loss.
+                      <strong style={{ color: 'var(--app-text)' }}>The Hardware Reality:</strong> Serpilas does not run in a hyperscale enterprise data center. It is hosted on two refurbished consumer desktop computers (<em>Susan</em> and <em>Lenny</em>) with minimal RAID configuration out of a personal home workshop. Because consumer hardware can experience drive failure, power flickers, or physical wear over time, data integrity and 100% permanence cannot be insured against hardware loss.
                     </Text>
                     <Text size="xs" c="dimmed" style={{ lineHeight: 1.55 }}>
-                      <strong style={{ color: 'var(--app-text-primary)' }}>Keep Your Own Backups:</strong> BudgetStar gives you full ownership of your records. You can download a complete, unencrypted <code>.json</code> backup of your entire budgeting database at any time and keep a local copy on your computer or phone.
+                      <strong style={{ color: 'var(--app-text)' }}>Keep Your Own Backups:</strong> BudgetStar gives you full ownership of your records. You can download a complete, unencrypted <code>.json</code> backup of your entire budgeting database at any time and keep a local copy on your computer or phone.
                     </Text>
                   </Stack>
                 </Paper>
@@ -17126,8 +17115,17 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                 <Stack gap="xs">
                   <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                     <Group justify="space-between">
-                      <Text fw={700} size="xs">v2.5.4</Text>
+                      <Text fw={700} size="xs">v2.6.0</Text>
                       <Text size="xs" c="teal.4" fw={700}>Current Release</Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                      Major public release promoting the full v2.5.5b–v2.6.0b suite to all users: Tags &amp; Auto-Fill Tag Conditions, Paste CSV / Plain Text Import with Live Preview &amp; Duplicate Detection, Continuous Transactions Log &amp; Sidebar Category Filter, Friendly Ordinal Display Dates, Universal &ldquo;+&rdquo; CreatableDropdown across Business &amp; Personal categories and dropdowns (with blank-by-default Business dropdowns), Modular Business Feature &amp; Field Toggles (Physical/Storage Locations, Listing Channels, Tested Status, Categories, SKU Codes, Tools &amp; Equipment, Business Miles, Invoice Ref #), Unified Business Budget Pools &amp; Reserves tab with inline Pool Editing, Business Dropdown Lists manager (including Vendors &amp; unified Channels), Synced Settings Payment Methods &amp; Categories, Stacked Personal Savings vs. Spending bar charts, Light Mode Switch contrast &amp; theme polish, and cleaner single-user Goal &amp; Asset cards.
+                    </Text>
+                  </Paper>
+                  <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                    <Group justify="space-between">
+                      <Text fw={700} size="xs">v2.5.4</Text>
+                      <Text size="xs" c="dimmed">December 2026</Text>
                     </Group>
                     <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
                       Public release promoting the full v2.5.1b–v2.5.3b suite plus Dashboard &amp; UX upgrades: Full Nextcloud WebDAV integration in Settings → Data, Import &amp; Backups (step-by-step setup guide, encrypted App Password storage, live Connection Test, 1-click receipt uploads &amp; File Browser in Log Transaction, inline Receipt Preview Modal, and 1-click JSON backups), Customizable Dashboard Widgets &amp; KPI Cards (toggle and reorder Business &amp; Personal metrics including Workshop Tools, Inventory Stock Count, Retail Value, Net Profit, Reserves, Subscriptions, Savings, Assets, and Recent Transactions), Inventory &amp; Tools full Filter &amp; Sort bar with clickable sortable columns, Quick-Create &amp; Auto-Link Workshop Tool on Business Expenses, blank-by-default Payment Methods with + add-on-the-fly, and hardened Nextcloud SSRF &amp; OpenAPI docs.
@@ -17156,7 +17154,7 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                         <Group justify="space-between">
                           <Text fw={700} size="xs">v2.6.0b</Text>
-                          <Text size="xs" c="yellow.4" fw={700}>Current Beta</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
                           Merged Business Mode&apos;s Department Budget Pools and Reserves &amp; Savings into one unified Budget Pools &amp; Reserves tab (with Budget Pools and Reserves &amp; Checkpoints sub-tabs plus inline Edit on every pool card), added modular Business toggles for Physical/Storage Locations, Listing Channels, Tested Status, Categories, SKU Codes, Tools &amp; Equipment, Business Miles, and Invoice Ref # (minimal defaults for brand-new businesses while preserving existing workspaces), made all Business dropdown lists blank-by-default with the &ldquo;+&rdquo; CreatableDropdown method across the entire app, unified Transaction Channels with Inventory Listing Channels, added a Business Settings → Business Dropdown Lists manager (including Vendors), and fixed Settings Payment Methods &amp; Categories to stay in sync with existing ledger transactions (excluding synthetic Internal transfer tags).
