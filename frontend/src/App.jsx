@@ -9067,9 +9067,11 @@ export default function App() {
                                   Next: ${g.next_amount.toFixed(2)}
                                 </Badge>
                               )}
-                              <Badge size="xs" variant="outline" color={getUserColor(g.user)}>
-                                {g.user || 'Shared'}
-                              </Badge>
+                              {settings.multiUserEnabled && (
+                                <Badge size="xs" variant="outline" color={getUserColor(g.user)}>
+                                  {g.user || 'Shared'}
+                                </Badge>
+                              )}
                               <Badge size="xs" variant="light" color={g.period === 'month' ? 'blue' : 'grape'}>
                                 {g.period === 'month' ? 'Monthly' : 'Weekly'}
                               </Badge>
@@ -13621,7 +13623,9 @@ export default function App() {
                               Next: ${g.next_amount.toFixed(2)} ({dayjs(g.effective_month + '-01').format('MMM 1')})
                             </Badge>
                           )}
-                          <Badge size="xs" variant="outline" color={getUserColor(g.user)}>{g.user || 'Shared'}</Badge>
+                          {settings.multiUserEnabled && (
+                            <Badge size="xs" variant="outline" color={getUserColor(g.user)}>{g.user || 'Shared'}</Badge>
+                          )}
                           <Badge size="xs" variant="light">{g.period === 'month' ? 'Monthly' : 'Weekly'}</Badge>
                         </Group>
                       </Group>
@@ -13998,9 +14002,11 @@ export default function App() {
                     <Group justify="space-between" align="flex-start" mb="xs">
                       <div>
                         <Text fw={700} size="sm">{a.name}</Text>
-                        <Badge size="xs" variant="outline" color={getUserColor(a.user)} mt={4}>
-                          {a.user || 'User 1'}
-                        </Badge>
+                        {settings.multiUserEnabled && (
+                          <Badge size="xs" variant="outline" color={getUserColor(a.user)} mt={4}>
+                            {a.user || 'User 1'}
+                          </Badge>
+                        )}
                       </div>
                       <Text fw={800} size="md" c="teal.4">${a.estimated_value.toFixed(2)}</Text>
                     </Group>
