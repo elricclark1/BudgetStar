@@ -496,3 +496,50 @@ button[data-path="day"][data-selected] {
   color: var(--app-btn-text) !important;
   background-color: var(--app-accent) !important;
 }
+
+/* ==========================================================================
+   Switch / Toggle Visibility Polish (Light & Dark Modes)
+   ========================================================================== */
+.mantine-Switch-track {
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mantine-Switch-input:disabled + .mantine-Switch-track {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Light mode: make unchecked toggles clearly visible and obviously interactive */
+[data-mode="light"] .mantine-Switch-input:not(:checked):not(:disabled) + .mantine-Switch-track {
+  background-color: #C7C2B6 !important;
+  border: 1.5px solid #8F8A7D !important;
+}
+
+[data-mode="light"] .mantine-Switch-body:hover .mantine-Switch-input:not(:checked):not(:disabled) + .mantine-Switch-track,
+[data-mode="light"] .mantine-Switch-input:not(:checked):not(:disabled):hover + .mantine-Switch-track {
+  background-color: #B4AEA0 !important;
+  border-color: #6B675D !important;
+}
+
+[data-mode="light"] .mantine-Switch-input:not(:checked) + .mantine-Switch-track .mantine-Switch-thumb {
+  background-color: #FFFFFF !important;
+  border: 1px solid #8F8A7D !important;
+  box-shadow: 0 1px 3px rgba(26, 26, 24, 0.28) !important;
+}
+
+[data-mode="light"] .mantine-Switch-input:checked + .mantine-Switch-track .mantine-Switch-thumb {
+  background-color: #FFFFFF !important;
+  border-color: transparent !important;
+  box-shadow: 0 1px 3px rgba(26, 26, 24, 0.25) !important;
+}
+
+/* Dark modes: ensure crisp contrast on unchecked switch tracks */
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-Switch-input:not(:checked):not(:disabled) + .mantine-Switch-track {
+  background-color: var(--app-bg-elevated) !important;
+  border: 1px solid var(--app-border-strong) !important;
+}
+
+:is([data-mode="dark"], [data-mode="deep-dark"], [data-mode="slate-dark"]) .mantine-Switch-input:not(:checked):not(:disabled):hover + .mantine-Switch-track {
+  border-color: var(--app-text-dimmed) !important;
+}

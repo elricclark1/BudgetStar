@@ -26,6 +26,9 @@ All notable changes to this project will be documented in this file.
 - **Fixed Payment Methods & Categories Sync in Settings**:
   - Filtered the synthetic `Internal` transfer marker out of active payment methods (`allMethods`) while keeping internal transfers visible in the ledger.
   - Updated **Settings → Business Funding & Payment Methods** (and Personal Payment Methods & Categories) to show methods/categories detected in existing transactions alongside saved ones, with 1-click **`+`** pinning and **Save all to list**.
+- **Personal Mode Stacked Savings vs. Spending Charts & Light Mode Toggle Contrast**:
+  - Updated **Monthly Savings vs. Spending** bar graphs on both Personal **Savings** and **Income & Cashflow / Income & Tithing** pages to stacked bars — showing money saved (green) on bottom with spending (red) stacked on top so the relative split is immediately obvious (and fixed chart axis stroke contrast in Light Mode).
+  - Fixed Light Mode unchecked `Switch` toggle styling in `index.css` with a clearly visible track (`#C7C2B6`), crisp border (`#8F8A7D`), hover feedback, and shadowed white thumb so toggled-off options never look disabled or faded out.
 
 ## [v2.5.7b] - 2026-12-15
 

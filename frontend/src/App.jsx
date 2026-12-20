@@ -5249,6 +5249,8 @@ export default function App() {
         net = gross;
       }
       const livingSpend = Math.max(0, m.TotalSpending);
+      const netSavings = net - livingSpend;
+      const savedPositive = Math.max(0, netSavings);
       return {
         ...m,
         Tithing: parseFloat(m.Giving.toFixed(2)),
@@ -5256,7 +5258,8 @@ export default function App() {
         GrossIncome: parseFloat(gross.toFixed(2)),
         NetIncome: parseFloat(net.toFixed(2)),
         TotalSpending: parseFloat(livingSpend.toFixed(2)),
-        Savings: parseFloat((net - livingSpend).toFixed(2))
+        Savings: parseFloat(netSavings.toFixed(2)),
+        SavedPositive: parseFloat(savedPositive.toFixed(2))
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }, [scopedTransactions, isBusinessMode, period, startDate, endDate, selectedUser, selectedCategories, selectedMethods, selectedTag, isBetaActive, settings.tithingEnabled, settings.incomeTrackingMode, settings.manualIncome, settings.users]);
@@ -12553,16 +12556,21 @@ export default function App() {
                     </SimpleGrid>
 
                     <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                      <Title order={4} mb="md">Monthly Income vs. Spending Comparison</Title>
+                      <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
+                        <div>
+                          <Title order={4}>Monthly Savings vs. Spending</Title>
+                          <Text size="xs" c="dimmed">Stacked breakdown of each month&apos;s Net Income ({netPct}%): savings (green) + spending (red)</Text>
+                        </div>
+                      </Group>
                       <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
-                            <XAxis dataKey="label" stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
-                            <YAxis stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                            <XAxis dataKey="label" stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
+                            <YAxis stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
                             <Tooltip content={<CustomTithingTooltip />} />
                             <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
-                            <Bar isAnimationActive={false} dataKey="NetIncome" fill="#22C55E" name={`Net Income (${netPct}%)`} radius={[4, 4, 0, 0]} />
-                            <Bar isAnimationActive={false} dataKey="TotalSpending" fill="#EF4444" name="Total Expenses" radius={[4, 4, 0, 0]} />
+                            <Bar isAnimationActive={false} dataKey="SavedPositive" stackId="cashflow" fill="#22C55E" name="Savings" radius={[0, 0, 0, 0]} />
+                            <Bar isAnimationActive={false} dataKey="TotalSpending" stackId="cashflow" fill="#EF4444" name="Spending" radius={[4, 4, 0, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
                       </Box>
@@ -12696,16 +12704,21 @@ export default function App() {
               </SimpleGrid>
 
               <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)', marginTop: 0 }}>
-                <Title order={4} mb="md">Monthly Income vs. Spending Comparison</Title>
+                <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
+                  <div>
+                    <Title order={4}>Monthly Savings vs. Spending</Title>
+                    <Text size="xs" c="dimmed">Stacked breakdown of each month&apos;s income: savings (green) + spending (red)</Text>
+                  </div>
+                </Group>
                 <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
-                      <XAxis dataKey="label" stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
-                      <YAxis stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                      <XAxis dataKey="label" stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
+                      <YAxis stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
                       <Tooltip content={<CustomMonthlyTooltip />} />
                       <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
-                      <Bar isAnimationActive={false} dataKey="NetIncome" fill="#22C55E" name="Income" radius={[4, 4, 0, 0]} />
-                      <Bar isAnimationActive={false} dataKey="TotalSpending" fill="#EF4444" name="Total Spending" radius={[4, 4, 0, 0]} />
+                      <Bar isAnimationActive={false} dataKey="SavedPositive" stackId="cashflow" fill="#22C55E" name="Savings" radius={[0, 0, 0, 0]} />
+                      <Bar isAnimationActive={false} dataKey="TotalSpending" stackId="cashflow" fill="#EF4444" name="Spending" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </Box>
@@ -12887,16 +12900,21 @@ export default function App() {
                 </SimpleGrid>
 
                 <Paper p={{ base: 'sm', sm: 'md' }} withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Title order={4} mb="md">Monthly Income vs. Spending Comparison</Title>
+                  <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
+                    <div>
+                      <Title order={4}>Monthly Savings vs. Spending</Title>
+                      <Text size="xs" c="dimmed">Stacked breakdown of each month&apos;s Net Income ({netPct}%): savings (green) + spending (red)</Text>
+                    </div>
+                  </Group>
                   <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
-                        <XAxis dataKey="label" stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
-                        <YAxis stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                        <XAxis dataKey="label" stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
+                        <YAxis stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
                         <Tooltip content={<CustomTithingTooltip />} />
                         <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
-                        <Bar isAnimationActive={false} dataKey="NetIncome" fill="#22C55E" name={`Net Income (${netPct}%)`} radius={[4, 4, 0, 0]} />
-                        <Bar isAnimationActive={false} dataKey="TotalSpending" fill="#EF4444" name="Total Spending" radius={[4, 4, 0, 0]} />
+                        <Bar isAnimationActive={false} dataKey="SavedPositive" stackId="cashflow" fill="#22C55E" name="Savings" radius={[0, 0, 0, 0]} />
+                        <Bar isAnimationActive={false} dataKey="TotalSpending" stackId="cashflow" fill="#EF4444" name="Spending" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </Box>
@@ -14054,7 +14072,7 @@ export default function App() {
                 <Group justify="space-between" align="center" mb="md" wrap="wrap" gap="xs">
                   <div>
                     <Title order={4}>Monthly Savings vs. Spending</Title>
-                    <Text size="xs" c="dimmed">Monthly net savings surplus/deficit compared against total spending</Text>
+                    <Text size="xs" c="dimmed">Stacked monthly breakdown: money saved (green) on bottom with spending (red) on top</Text>
                   </div>
                 </Group>
                 {monthlyIncomeSpendingData.length === 0 ? (
@@ -14063,13 +14081,13 @@ export default function App() {
                   <Box style={{ height: isMobileViewport ? 250 : 320, width: '100%' }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={monthlyIncomeSpendingData} margin={{ top: 10, right: isMobileViewport ? 8 : 20, left: isMobileViewport ? -12 : 10, bottom: 5 }}>
-                        <XAxis dataKey="label" stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
-                        <YAxis stroke="var(--app-text-muted)" fontSize={isMobileViewport ? 11 : 12} />
+                        <XAxis dataKey="label" stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
+                        <YAxis stroke="var(--app-text-dimmed)" fontSize={isMobileViewport ? 11 : 12} />
                         <ReferenceLine y={0} stroke="var(--app-border-strong)" />
                         <Tooltip content={<CustomMonthlyTooltip />} />
                         <Legend wrapperStyle={{ fontSize: isMobileViewport ? 11 : 12 }} />
-                        <Bar isAnimationActive={false} dataKey="Savings" fill="#14B8A6" name="Net Savings" radius={[4, 4, 0, 0]} />
-                        <Bar isAnimationActive={false} dataKey="TotalSpending" fill="#EF4444" name="Total Spending" radius={[4, 4, 0, 0]} />
+                        <Bar isAnimationActive={false} dataKey="SavedPositive" stackId="cashflow" fill="#22C55E" name="Savings" radius={[0, 0, 0, 0]} />
+                        <Bar isAnimationActive={false} dataKey="TotalSpending" stackId="cashflow" fill="#EF4444" name="Spending" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </Box>
