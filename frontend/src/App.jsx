@@ -374,7 +374,7 @@ const getDefaultNecessityForCategory = (categoryName, customMap = null) => {
 };
 
 const STABLE_VERSION = '2.5.4';
-const BETA_VERSION = '2.5.6b';
+const BETA_VERSION = '2.6.0b';
 const APP_VERSION = BETA_VERSION;
 
 // Allowlist of Clerk account emails that have access to the Beta channel (v2.4.3b)
@@ -413,17 +413,7 @@ const DEFAULT_BUSINESS_DEPARTMENTS = [
   'Pay Employee'
 ];
 
-const DEFAULT_BUSINESS_CATEGORIES = [
-  'Sales Revenue',
-  'Parts & Materials',
-  'Workshop Tools',
-  'Shipping & Packaging',
-  'Operations',
-  'Software & Cloud',
-  'Marketing',
-  'Pay Employee',
-  'Other'
-];
+const DEFAULT_BUSINESS_CATEGORIES = [];
 
 const DEFAULT_BUSINESS_DASHBOARD_CARDS = [
   'revenue',
@@ -711,15 +701,50 @@ const CustomMonthlyTooltip = ({ active, payload, label, isBusinessMode = false }
   return null;
 };
 
+const normalizeListingChannelLabel = (raw) => {
+  const v = String(raw || '').trim();
+  const lower = v.toLowerCase();
+  if (!v || lower === 'inventory' || lower === 'unlisted' || lower === 'in inventory' || lower === 'in inventory (unlisted)') {
+    return 'Inventory';
+  }
+  if (lower === 'facebook' || lower === 'facebook marketplace') {
+    return 'Facebook Marketplace';
+  }
+  if (lower === 'ebay') {
+    return 'eBay';
+  }
+  if (lower === 'craigslist') {
+    return 'Craigslist';
+  }
+  return v;
+};
+
+const getListingChannelBadgeColor = (raw) => {
+  const norm = normalizeListingChannelLabel(raw);
+  const lower = norm.toLowerCase();
+  if (lower === 'inventory') return 'gray';
+  if (lower.includes('facebook')) return 'blue';
+  if (lower.includes('ebay')) return 'grape';
+  if (lower.includes('craigslist')) return 'orange';
+  return 'teal';
+};
+
+const formatListingChannelDisplay = (raw) => {
+  const norm = normalizeListingChannelLabel(raw);
+  return norm === 'Inventory' ? 'In Inventory (Unlisted)' : norm;
+};
+
 function CreatableDropdown({
   label,
+  description,
   placeholder,
   value,
   options = [],
   onChange,
   onAddOption,
   size = 'sm',
-  addPlaceholder = 'Type to search or create...'
+  clearable = true,
+  addPlaceholder = 'Type to search or + to add...'
 }) {
   const combobox = useCombobox({
     onDropdownClose: () => {
@@ -738,11 +763,20 @@ function CreatableDropdown({
   }, [value]);
 
   const mergedOptions = useMemo(() => {
-    const set = new Set((options || []).filter(Boolean).map(v => String(v).trim()).filter(Boolean));
-    if (value && String(value).trim()) {
-      set.add(String(value).trim());
-    }
-    return Array.from(set);
+    const seen = new Set();
+    const out = [];
+    const pushUnique = (raw) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    };
+    (options || []).forEach(pushUnique);
+    if (value) pushUnique(value);
+    return out;
   }, [options, value]);
 
   const trimmed = search.trim();
@@ -754,11 +788,13 @@ function CreatableDropdown({
   const commitValue = (val) => {
     const clean = (val || '').trim();
     if (!clean) return;
-    if (!mergedOptions.some(item => item.toLowerCase() === clean.toLowerCase())) {
-      if (onAddOption) onAddOption(clean);
+    const existing = mergedOptions.find(item => item.toLowerCase() === clean.toLowerCase());
+    const finalVal = existing || clean;
+    if (!existing && onAddOption) {
+      onAddOption(finalVal);
     }
-    if (onChange) onChange(clean);
-    setSearch(clean);
+    if (onChange) onChange(finalVal);
+    setSearch(finalVal);
     combobox.closeDropdown();
   };
 
@@ -783,6 +819,7 @@ function CreatableDropdown({
           size={size}
           radius="md"
           label={label}
+          description={description}
           placeholder={placeholder || addPlaceholder}
           value={search}
           onChange={(e) => {
@@ -809,7 +846,7 @@ function CreatableDropdown({
             trimmed && !exactOptionMatch ? (
               <ActionIcon
                 size="xs"
-                variant="light"
+                variant="filled"
                 color="teal"
                 title={`Add "${trimmed}"`}
                 aria-label={`Add ${trimmed}`}
@@ -818,7 +855,7 @@ function CreatableDropdown({
               >
                 <IconPlus size="0.8rem" />
               </ActionIcon>
-            ) : value ? (
+            ) : (value && clearable) ? (
               <CloseButton
                 size="xs"
                 onMouseDown={(e) => e.preventDefault()}
@@ -829,12 +866,12 @@ function CreatableDropdown({
                 aria-label={`Clear ${label || 'value'}`}
               />
             ) : mergedOptions.length === 0 ? (
-              <IconPlus size="0.85rem" style={{ opacity: 0.65 }} />
+              <IconPlus size="0.85rem" style={{ opacity: 0.7 }} />
             ) : (
               <Combobox.Chevron />
             )
           }
-          rightSectionPointerEvents={(value || (trimmed && !exactOptionMatch)) ? 'all' : 'none'}
+          rightSectionPointerEvents={((value && clearable) || (trimmed && !exactOptionMatch)) ? 'all' : 'none'}
         />
       </Combobox.Target>
 
@@ -870,6 +907,22 @@ function CreatableDropdown({
             </Combobox.Empty>
           )}
         </Combobox.Options>
+        {filteredOptions.length > 0 && (!trimmed || exactOptionMatch) && (
+          <Box
+            px="xs"
+            py={5}
+            style={{
+              borderTop: '1px solid var(--app-border-subtle)',
+              fontSize: '0.7rem',
+              color: 'var(--app-text-dimmed)'
+            }}
+          >
+            <Group gap={4} wrap="nowrap">
+              <IconPlus size="0.72rem" style={{ flexShrink: 0 }} />
+              <span>Type any new name &amp; press Enter or + to add</span>
+            </Group>
+          </Box>
+        )}
       </Combobox.Dropdown>
     </Combobox>
   );
@@ -1117,12 +1170,19 @@ export default function App() {
     modeOnboarded: false,
     betaEnabled: false, // Must be explicitly eligible / opted in
     isBetaEligible: false,
-    businessName: 'Serpilas Workshop',
+    businessName: 'My Business',
     businessDepartments: DEFAULT_BUSINESS_DEPARTMENTS,
     businessCategories: DEFAULT_BUSINESS_CATEGORIES,
     budgetPools: DEFAULT_BUDGET_POOLS,
     poolModel: 'envelope', // 'envelope' (default) or 'snapshot'
     skuEnabled: false,
+    inventoryLocationsEnabled: false,
+    inventoryListingChannelEnabled: false,
+    inventoryTestedStatusEnabled: false,
+    inventoryCategoriesEnabled: true,
+    toolsTabEnabled: false,
+    businessMilesEnabled: false,
+    invoiceRefEnabled: false,
     users: [
       { name: 'User 1', color: 'cyan' }
     ],
@@ -1137,13 +1197,14 @@ export default function App() {
     manualIncome: '0',
     paymentMethods: [],
     businessPaymentMethods: [],
-    sourceLocations: ['Yard Sale', 'Estate Sale', 'Facebook Marketplace', 'eBay', 'Local Pickup'],
-    inventoryCategories: ['Hardware & Electronics', 'Parts & Materials', 'Systems', 'Accessories', 'Peripherals', 'Other'],
+    sourceLocations: [],
+    listingChannels: [],
+    inventoryCategories: [],
     toolCategories: [],
     toolLocations: [],
-    businessLocations: ['Facebook Marketplace', 'Craigslist', 'eBay', 'Local Store', 'Online'],
-    businessVendors: ['Mouser', 'DigiKey', 'USPS', 'Amazon', 'Home Depot'],
-    businessSources: ['Business Checking', 'Company Cash', 'Stripe', 'PayPal'],
+    businessLocations: [],
+    businessVendors: [],
+    businessSources: [],
     customCategories: ['Groceries', 'Eat out', 'Fuel', 'Living/Utilities', 'Subscription', 'Fun', 'Clothing', 'Education', 'Transportation', 'Gifts', 'Personal Care', 'Travel Vacation', 'Income', 'Other'],
     theme: 'dark',
     accentColor: 'blueprint',
@@ -1168,7 +1229,7 @@ export default function App() {
     if (!Array.isArray(merged.businessDepartments) || merged.businessDepartments.length === 0) {
       merged.businessDepartments = DEFAULT_BUSINESS_DEPARTMENTS;
     }
-    if (!Array.isArray(merged.businessCategories) || merged.businessCategories.length === 0) {
+    if (!Array.isArray(merged.businessCategories)) {
       merged.businessCategories = DEFAULT_BUSINESS_CATEGORIES;
     }
     if (!Array.isArray(merged.budgetPools) || merged.budgetPools.length === 0) {
@@ -1196,13 +1257,20 @@ export default function App() {
       });
     }
     if (Array.isArray(merged.businessCategories)) {
-      merged.businessCategories = merged.businessCategories.map(c => {
+      merged.businessCategories = Array.from(new Set(merged.businessCategories.map(c => {
         if ((c || '').toLowerCase().includes('owner draw')) return 'Pay Employee';
-        return c;
-      });
+        return String(c || '').trim();
+      }).filter(Boolean)));
     }
     merged.poolModel = merged.poolModel === 'snapshot' ? 'snapshot' : 'envelope';
     merged.skuEnabled = Boolean(merged.skuEnabled);
+    merged.inventoryLocationsEnabled = Boolean(merged.inventoryLocationsEnabled);
+    merged.inventoryListingChannelEnabled = Boolean(merged.inventoryListingChannelEnabled);
+    merged.inventoryTestedStatusEnabled = Boolean(merged.inventoryTestedStatusEnabled);
+    merged.inventoryCategoriesEnabled = merged.inventoryCategoriesEnabled !== false;
+    merged.toolsTabEnabled = Boolean(merged.toolsTabEnabled);
+    merged.businessMilesEnabled = Boolean(merged.businessMilesEnabled);
+    merged.invoiceRefEnabled = Boolean(merged.invoiceRefEnabled);
     const rawOrder = Array.isArray(merged.tabOrder) ? merged.tabOrder : DEFAULT_TAB_ORDER;
     const validSet = new Set(DEFAULT_TAB_ORDER);
     const dedupedOrder = [];
@@ -1217,7 +1285,7 @@ export default function App() {
     merged.hiddenTabs = Array.from(new Set(
       rawHidden.filter(id => validSet.has(id) && id !== 'dashboard' && id !== 'settings')
     ));
-    ['paymentMethods', 'businessPaymentMethods', 'customTags', 'businessTags', 'sourceLocations', 'inventoryCategories', 'toolCategories', 'toolLocations', 'businessLocations', 'businessVendors', 'businessSources'].forEach(key => {
+    ['paymentMethods', 'businessPaymentMethods', 'customTags', 'businessTags', 'sourceLocations', 'listingChannels', 'inventoryCategories', 'toolCategories', 'toolLocations', 'businessLocations', 'businessVendors', 'businessSources'].forEach(key => {
       if (!Array.isArray(merged[key])) {
         merged[key] = DEFAULT_SETTINGS_OBJ[key];
       } else {
@@ -1428,7 +1496,8 @@ export default function App() {
     if (cleanMode === 'personal' && (view === 'inventory' || view === 'pools')) {
       setView('dashboard');
     }
-    if (cleanMode === 'business' && view === 'goals') {
+    if (cleanMode === 'business' && (view === 'goals' || view === 'savings')) {
+      if (view === 'savings') setPoolsTab('reserves');
       setView('pools');
     }
     if (cleanMode === 'business' && view === 'cashflow') {
@@ -1568,7 +1637,8 @@ export default function App() {
     if (!isBusinessMode && (view === 'inventory' || view === 'pools')) {
       setView('dashboard');
     }
-    if (isBusinessMode && view === 'goals') {
+    if (isBusinessMode && (view === 'goals' || view === 'savings')) {
+      if (view === 'savings') setPoolsTab('reserves');
       setView('pools');
     }
     if (isBusinessMode && view === 'cashflow') {
@@ -1592,27 +1662,30 @@ export default function App() {
     syncSettingsToCloud(updated);
   };
 
-  const handleAddBudgetPool = () => {
+  const handleSaveBudgetPool = () => {
     if (!newPoolForm.name.trim()) return;
     const currentPools = Array.isArray(settings.budgetPools) && settings.budgetPools.length > 0
       ? [...settings.budgetPools]
       : [...DEFAULT_BUDGET_POOLS];
-    const isSavings = newPoolForm.type === 'savings' || 
-      newPoolForm.name.toLowerCase().includes('tax') || 
-      newPoolForm.name.toLowerCase().includes('reserve') || 
-      newPoolForm.name.toLowerCase().includes('saving');
-    const newPool = {
+    const poolType = newPoolForm.type === 'savings' ? 'savings' : 'budget';
+    const nextPool = {
       name: newPoolForm.name.trim(),
-      percentage: Number(newPoolForm.percentage) || 10,
+      percentage: Number(newPoolForm.percentage) || 0,
       color: newPoolForm.color || 'teal',
-      type: isSavings ? 'savings' : (newPoolForm.type || 'budget'),
-      description: newPoolForm.description || ''
+      type: poolType,
+      description: (newPoolForm.description || '').trim()
     };
-    const updatedPools = [...currentPools, newPool];
+    let updatedPools;
+    if (editingPoolIndex !== null && currentPools[editingPoolIndex]) {
+      updatedPools = currentPools.map((p, idx) => (idx === editingPoolIndex ? nextPool : p));
+    } else {
+      updatedPools = [...currentPools, nextPool];
+    }
     const updated = { ...settings, budgetPools: updatedPools };
     setSettings(updated);
     localStorage.setItem('budgetstar_settings', JSON.stringify(updated));
     syncSettingsToCloud(updated);
+    setEditingPoolIndex(null);
     setNewPoolForm({ name: '', percentage: 10, color: 'teal', type: 'budget', description: '' });
     setAddPoolModalOpened(false);
   };
@@ -1896,7 +1969,9 @@ export default function App() {
     method: (settings.appMode === 'business')
       ? ((settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || '')
       : ((settings.paymentMethods && settings.paymentMethods[0]) || ''),
-    category: (settings.appMode === 'business') ? 'Parts & Materials' : 'Groceries',
+    category: (settings.appMode === 'business')
+      ? ((settings.businessCategories && settings.businessCategories[0]) || '')
+      : 'Groceries',
     user: 'User 1',
     tag: '',
     notes: '',
@@ -1928,7 +2003,15 @@ export default function App() {
     if (form.transaction_type !== 'transfer' && validList.length > 0 && (!form.method || !validList.includes(form.method))) {
       setForm(prev => ({ ...prev, method: preferred }));
     }
-    if (!isBusinessMode) {
+    if (isBusinessMode) {
+      const bizCats = settings.businessCategories || [];
+      if (form.category === 'Groceries' && !bizCats.includes('Groceries')) {
+        setForm(prev => ({ ...prev, category: bizCats[0] || '' }));
+      }
+    } else {
+      if (!form.category && !form.amount && !form.description) {
+        setForm(prev => ({ ...prev, category: (settings.customCategories && settings.customCategories[0]) || 'Groceries' }));
+      }
       const catDefaultStar = getDefaultNecessityForCategory(form.category || 'Groceries', settings.categoryNecessityDefaults);
       if (form.necessity !== catDefaultStar && !form.amount && !form.description) {
         setForm(prev => ({ ...prev, necessity: catDefaultStar }));
@@ -1942,7 +2025,7 @@ export default function App() {
     is_stock_item: false,
     sku: '',
     name: '',
-    category: 'Hardware & Electronics',
+    category: '',
     cost_price: '',
     selling_price: '',
     stock_quantity: 1,
@@ -1971,15 +2054,21 @@ export default function App() {
   const [quickProductSaving, setQuickProductSaving] = useState(false);
   const [quickProductForm, setQuickProductForm] = useState({
     name: '',
-    category: 'Hardware & Electronics',
+    category: '',
     cost_price: '',
     selling_price: '',
     stock_quantity: 0,
     is_stock_item: false,
     tested_status: 'Untested',
     source_location: '',
+    listing_channel: 'Inventory',
     sku: ''
   });
+  const [catalogListTab, setCatalogListTab] = useState('sourceLocations');
+  const [catalogListInput, setCatalogListInput] = useState('');
+  const [invFieldsOpen, setInvFieldsOpen] = useState(false);
+  const [poolsTab, setPoolsTab] = useState('pools');
+  const [editingPoolIndex, setEditingPoolIndex] = useState(null);
   const [quickToolOpen, setQuickToolOpen] = useState(false);
   const [quickToolSaving, setQuickToolSaving] = useState(false);
   const [quickToolForm, setQuickToolForm] = useState({
@@ -2484,8 +2573,9 @@ export default function App() {
     if (selectedMethods.length === 0) {
       const rawMethods = [
         ...data.map(t => t.method),
-        ...(settings.paymentMethods || [])
-      ].filter(Boolean);
+        ...(settings.paymentMethods || []),
+        ...(settings.businessPaymentMethods || [])
+      ].filter(m => m && String(m).trim().toLowerCase() !== 'internal');
       const methods = [...new Set(rawMethods)].sort();
       setSelectedMethods(methods);
     }
@@ -2678,7 +2768,7 @@ export default function App() {
     is_stock_item: false,
     sku: '',
     name: '',
-    category: 'Hardware & Electronics',
+    category: '',
     cost_price: '',
     selling_price: '',
     stock_quantity: 1,
@@ -2714,14 +2804,14 @@ export default function App() {
         is_stock_item: isStockItem,
         sku: (productForm.sku || '').trim() || null,
         name: productForm.name.trim(),
-        category: (productForm.category || '').trim() || 'Hardware & Electronics',
+        category: (productForm.category || '').trim() || '',
         cost_price: parseFloat(productForm.cost_price) || 0,
         selling_price: parseFloat(productForm.selling_price) || 0,
         stock_quantity: Math.max(0, parseInt(productForm.stock_quantity, 10) || 0),
         reorder_threshold: isStockItem ? (parseInt(productForm.reorder_threshold, 10) >= 0 ? parseInt(productForm.reorder_threshold, 10) : 5) : 0,
         tested_status: productForm.tested_status || 'Untested',
         source_location: (productForm.source_location || '').trim() || null,
-        listing_channel: (productForm.listing_channel || '').trim() || 'Inventory',
+        listing_channel: normalizeListingChannelLabel(productForm.listing_channel),
         description: (productForm.description || '').trim() || null,
         image_url: (productForm.image_url || '').trim() || null,
         nextcloud_folder_path: (productForm.nextcloud_folder_path || '').trim() || null,
@@ -2790,14 +2880,14 @@ export default function App() {
         is_stock_item: isStockItem,
         sku: (quickProductForm.sku || '').trim() || null,
         name: quickProductForm.name.trim(),
-        category: quickProductForm.category || 'Hardware & Electronics',
+        category: (quickProductForm.category || '').trim() || '',
         cost_price: parseFloat(quickProductForm.cost_price) || 0,
         selling_price: parseFloat(quickProductForm.selling_price) || 0,
         stock_quantity: parseInt(quickProductForm.stock_quantity, 10) || 0,
         reorder_threshold: isStockItem ? 5 : 0,
         tested_status: quickProductForm.tested_status || 'Untested',
         source_location: (quickProductForm.source_location || '').trim() || null,
-        listing_channel: 'Inventory',
+        listing_channel: normalizeListingChannelLabel(quickProductForm.listing_channel),
         description: null,
         is_active: true
       };
@@ -2811,24 +2901,27 @@ export default function App() {
           autoAmt = Number((created.selling_price * qty).toFixed(2));
         } else if (form.transaction_type === 'restock' && created.cost_price > 0) {
           autoAmt = Number((created.cost_price * qty).toFixed(2));
+        } else if (form.transaction_type === 'expense' && (!autoAmt || parseFloat(autoAmt) <= 0) && created.cost_price > 0) {
+          autoAmt = Number((created.cost_price * Math.max(1, Number(created.stock_quantity) || 1)).toFixed(2));
         }
         setForm(prev => ({
           ...prev,
           inventory_item_id: created.id,
-          inventory_quantity: qty,
+          inventory_quantity: form.transaction_type === 'expense' ? Math.max(1, Number(created.stock_quantity) || 1) : qty,
           amount: autoAmt,
-          description: prev.description || `${prev.transaction_type === 'sale' ? 'Sale' : 'Restock'}: ${created.name}`
+          description: prev.description || (form.transaction_type === 'expense' ? created.name : `${prev.transaction_type === 'sale' ? 'Sale' : 'Restock'}: ${created.name}`)
         }));
       }
       setQuickProductForm({
         name: '',
-        category: 'Hardware & Electronics',
+        category: '',
         cost_price: '',
         selling_price: '',
         stock_quantity: 0,
         is_stock_item: false,
         tested_status: 'Untested',
         source_location: '',
+        listing_channel: 'Inventory',
         sku: ''
       });
       setQuickProductOpen(false);
@@ -2970,9 +3063,9 @@ export default function App() {
   // Split Transaction Helpers
   const createDefaultSplitRows = (baseCategory, baseDepartment) => {
     const cats = isBusinessMode
-      ? (settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES).filter(c => c !== 'Pay Employee' && c !== 'Internal Transfer')
+      ? (settings.businessCategories || []).filter(c => c !== 'Pay Employee' && c !== 'Internal Transfer')
       : (settings.customCategories || DEFAULT_SETTINGS_OBJ.customCategories).filter(c => c !== 'Income' && c !== 'Tithing');
-    const firstCat = baseCategory || cats[0] || (isBusinessMode ? 'Parts & Materials' : 'Groceries');
+    const firstCat = baseCategory || cats[0] || (isBusinessMode ? '' : 'Groceries');
     const secondCat = cats.find(c => c !== firstCat && ['Gifts', 'Fun', 'Eat out', 'Workshop Tools', 'Operating Expenses', 'Shipping & Packaging'].includes(c))
       || cats.find(c => c !== firstCat)
       || firstCat;
@@ -3040,7 +3133,9 @@ export default function App() {
       method: isBusinessMode
         ? ((settings.businessPaymentMethods && settings.businessPaymentMethods.find(m => m !== 'Internal')) || '')
         : ((settings.paymentMethods && settings.paymentMethods[0]) || ''),
-      category: isBusinessMode ? 'Parts & Materials' : 'Groceries',
+      category: isBusinessMode
+        ? ((settings.businessCategories && settings.businessCategories[0]) || '')
+        : 'Groceries',
       user: selectedUser !== 'All' ? selectedUser : (settings.users[0]?.name || 'User 1'),
       tag: '',
       notes: '',
@@ -3093,7 +3188,7 @@ export default function App() {
       amount: totalAmt,
       necessity: first.necessity || 3,
       method: first.method || '',
-      category: first.category || (isBusinessMode ? 'Parts & Materials' : 'Groceries'),
+      category: first.category || (isBusinessMode ? '' : 'Groceries'),
       user: first.user || settings.users[0]?.name || 'User 1',
       tag: first.tag || '',
       notes: first.notes || '',
@@ -3121,7 +3216,7 @@ export default function App() {
         : (r.description !== sharedBase ? (r.description || '') : '');
       return {
         id: `sp_edit_${r.id}_${idx}`,
-        category: r.category || (isBusinessMode ? 'Parts & Materials' : 'Groceries'),
+        category: r.category || (isBusinessMode ? '' : 'Groceries'),
         department: r.department || (isBusinessMode ? ((first.transaction_type === 'sale') ? 'Auto-Allocated' : (settings.budgetPools?.[0]?.name || 'Marketing & Ads')) : ''),
         amount: Number(r.amount || 0),
         label: extractedLabel,
@@ -3343,6 +3438,39 @@ export default function App() {
         setQuickToolOpen(false);
       }
 
+      // Auto-create & link a new Inventory Product if the quick-create panel is filled out on a Business Expense
+      if (isBusinessMode && txType === 'expense' && !linkedProdId && quickProductOpen && quickProductForm.name?.trim()) {
+        const prodQty = Math.max(1, parseInt(quickProductForm.stock_quantity, 10) || 1);
+        const prodCost = quickProductForm.cost_price !== '' && quickProductForm.cost_price !== null
+          ? (parseFloat(quickProductForm.cost_price) || 0)
+          : (parseFloat(form.amount) || 0);
+        const isStockItem = Boolean(quickProductForm.is_stock_item);
+        const prodPayload = {
+          item_type: 'inventory',
+          is_stock_item: isStockItem,
+          sku: (quickProductForm.sku || '').trim() || null,
+          name: quickProductForm.name.trim(),
+          category: (quickProductForm.category || '').trim() || '',
+          cost_price: prodCost,
+          selling_price: parseFloat(quickProductForm.selling_price) || 0,
+          stock_quantity: prodQty,
+          reorder_threshold: isStockItem ? 5 : 0,
+          tested_status: quickProductForm.tested_status || 'Untested',
+          source_location: (quickProductForm.source_location || '').trim() || null,
+          listing_channel: normalizeListingChannelLabel(quickProductForm.listing_channel),
+          description: null,
+          is_active: true
+        };
+        const prodRes = await performSave('products', 'budgetstar_products', prodPayload, null, false);
+        const createdProd = isStandalone ? prodRes?.data?.[0] : prodRes?.data;
+        if (createdProd?.id) {
+          linkedProdId = createdProd.id;
+          linkedProd = createdProd;
+          invQty = prodQty;
+        }
+        setQuickProductOpen(false);
+      }
+
       // Validate local stock before submitting sale
       if (isBusinessMode && txType === 'sale' && linkedProd && !editingId) {
         if ((linkedProd.stock_quantity || 0) < invQty) {
@@ -3539,7 +3667,7 @@ export default function App() {
       await performSave('goals', 'budgetstar_goals', payload, editingGoal?.id, !!editingGoal);
 
       setGoalForm({
-        categories: [allCategories[0] || (isBusinessMode ? 'Operations' : 'Groceries')],
+        categories: [allCategories[0] || (isBusinessMode ? '' : 'Groceries')].filter(Boolean),
         amount: 100,
         period: 'month',
         user: selectedUser !== 'All' ? selectedUser : 'Shared',
@@ -4592,7 +4720,12 @@ export default function App() {
     }
 
     if (selectedMethods.length > 0) {
-      result = result.filter(t => selectedMethods.includes(t.method));
+      const selectedMethodsLower = new Set(selectedMethods.map(m => String(m).trim().toLowerCase()));
+      result = result.filter(t =>
+        t.transaction_type === 'transfer' ||
+        (t.method || '').trim().toLowerCase() === 'internal' ||
+        selectedMethodsLower.has((t.method || '').trim().toLowerCase())
+      );
     }
 
     if (isBetaActive && selectedTag && selectedTag !== 'all') {
@@ -5449,7 +5582,7 @@ export default function App() {
   // All available categories and payment methods
   const allCategories = useMemo(() => {
     const list = isBusinessMode
-      ? (settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES)
+      ? (settings.businessCategories || [])
       : (settings.customCategories || Object.keys(CATEGORY_COLORS));
     const extra = (!isBusinessMode && settings.tithingEnabled) ? ['Tithing'] : [];
     const set = new Set([...list, ...extra, ...scopedTransactions.map(t => t.category)].filter(Boolean));
@@ -5460,8 +5593,18 @@ export default function App() {
     const defaultList = isBusinessMode 
       ? (settings.businessPaymentMethods || [])
       : (settings.paymentMethods || []);
-    const set = new Set([...defaultList, ...scopedTransactions.map(t => t.method)].filter(Boolean));
-    return Array.from(set);
+    const seen = new Set();
+    const out = [];
+    [...defaultList, ...scopedTransactions.map(t => t.method)].forEach(raw => {
+      const clean = String(raw || '').trim();
+      if (!clean || clean.toLowerCase() === 'internal') return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    });
+    return out;
   }, [isBusinessMode, settings.businessPaymentMethods, settings.paymentMethods, scopedTransactions]);
 
   const allTags = useMemo(() => {
@@ -5549,20 +5692,80 @@ export default function App() {
     }
   };
 
+  const handleRemoveSettingOption = (settingKey, valueToRemove) => {
+    const clean = (valueToRemove || '').trim();
+    if (!clean) return;
+    const current = Array.isArray(settings[settingKey]) ? settings[settingKey] : (DEFAULT_SETTINGS_OBJ[settingKey] || []);
+    const next = current.filter(v => String(v).toLowerCase() !== clean.toLowerCase());
+    updateAndSyncSettings({ ...settings, [settingKey]: next });
+  };
+
   const allSourceLocations = useMemo(() => {
     const base = Array.isArray(settings.sourceLocations) ? settings.sourceLocations : DEFAULT_SETTINGS_OBJ.sourceLocations;
-    return Array.from(new Set([
+    const seen = new Set();
+    const out = [];
+    [
       ...base,
       ...products.filter(p => (p.item_type || 'inventory') !== 'tool').map(p => p.source_location)
-    ].filter(Boolean).map(v => String(v).trim()).filter(Boolean)));
+    ].forEach(raw => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    });
+    return out;
   }, [settings.sourceLocations, products]);
+
+  const allListingChannels = useMemo(() => {
+    const base = Array.isArray(settings.listingChannels) ? settings.listingChannels : [];
+    const legacyLocs = Array.isArray(settings.businessLocations) ? settings.businessLocations : [];
+    const seen = new Set();
+    const out = [];
+    const pushChannel = (raw) => {
+      const clean = normalizeListingChannelLabel(raw);
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    };
+    pushChannel('Inventory');
+    [
+      ...base,
+      ...legacyLocs,
+      ...products.filter(p => (p.item_type || 'inventory') !== 'tool').map(p => p.listing_channel),
+      ...scopedTransactions.map(t => t.location)
+    ].forEach(raw => {
+      if (raw && String(raw).trim()) pushChannel(raw);
+    });
+    return out;
+  }, [settings.listingChannels, settings.businessLocations, products, scopedTransactions]);
+
+  const allTransactionChannels = useMemo(() => (
+    allListingChannels.filter(ch => ch.toLowerCase() !== 'inventory')
+  ), [allListingChannels]);
 
   const allInventoryCategories = useMemo(() => {
     const base = Array.isArray(settings.inventoryCategories) ? settings.inventoryCategories : DEFAULT_SETTINGS_OBJ.inventoryCategories;
-    return Array.from(new Set([
+    const seen = new Set();
+    const out = [];
+    [
       ...base,
       ...products.filter(p => (p.item_type || 'inventory') !== 'tool').map(p => p.category)
-    ].filter(Boolean).map(v => String(v).trim()).filter(Boolean)));
+    ].forEach(raw => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    });
+    return out;
   }, [settings.inventoryCategories, products]);
 
   const allToolCategories = useMemo(() => {
@@ -5656,7 +5859,7 @@ export default function App() {
     inventory: {
       id: 'inventory',
       visible: isBusinessMode,
-      label: 'Inventory & Tools',
+      label: settings.toolsTabEnabled ? 'Inventory & Tools' : 'Inventory',
       icon: <IconPackage size="1.1rem" />,
       rightSection: businessStats.lowStockCount > 0 ? (
         <Badge size="xs" color="orange" variant="filled">{businessStats.lowStockCount}</Badge>
@@ -5665,8 +5868,13 @@ export default function App() {
     pools: {
       id: 'pools',
       visible: isBusinessMode,
-      label: 'Department Budget Pools',
+      label: 'Budget Pools & Reserves',
       icon: <IconChartPie size="1.1rem" />,
+      rightSection: isBusinessMode && businessStats?.totalReservesSaved > 0 ? (
+        <Badge size="xs" color="orange" variant="light">
+          ${businessStats.totalReservesSaved.toFixed(0)}
+        </Badge>
+      ) : null,
     },
     trends: {
       id: 'trends',
@@ -5712,14 +5920,9 @@ export default function App() {
     },
     savings: {
       id: 'savings',
-      visible: (!isBusinessMode && settings.savingsEnabled) || isBusinessMode,
-      label: isBusinessMode ? 'Reserves & Savings' : 'Savings',
+      visible: !isBusinessMode && settings.savingsEnabled,
+      label: 'Savings',
       icon: <IconPigMoney size="1.1rem" />,
-      rightSection: isBusinessMode && businessStats?.totalReservesSaved > 0 ? (
-        <Badge size="xs" color="orange" variant="light">
-          ${businessStats.totalReservesSaved.toFixed(0)}
-        </Badge>
-      ) : null,
     },
     settings: {
       id: 'settings',
@@ -7070,37 +7273,57 @@ export default function App() {
                 </Grid.Col>
                 {!isSplitMode && !(isBusinessMode && form.transaction_type === 'transfer') && (
                   <Grid.Col span={{ base: 6, md: 4 }}>
-                    <Select 
-                      label="Category" 
-                      data={allCategories} 
-                      value={form.category} 
-                      onChange={val => {
-                        const updates = { category: val };
-                        if (val === 'Pay Employee') {
-                          updates.transaction_type = 'pay_employee';
-                          updates.department = 'Pay Employee';
-                          updates.inventory_item_id = null;
-                          updates.inventory_quantity = 0;
-                          const defaultEmp = employeeOptions[0] || 'User 1';
-                          updates.user = defaultEmp;
-                          updates.to_party = defaultEmp;
-                          if (!form.description || form.description === 'Owner Draw') {
-                            updates.description = `Pay ${defaultEmp}`;
+                    {isBusinessMode ? (
+                      <CreatableDropdown
+                        label="Category"
+                        placeholder="Type or click + to add category"
+                        addPlaceholder="e.g. Parts & Materials, Shipping, Sales Revenue"
+                        value={form.category || ''}
+                        options={allCategories}
+                        onChange={val => {
+                          const updates = { category: val };
+                          if (val === 'Pay Employee') {
+                            updates.transaction_type = 'pay_employee';
+                            updates.department = 'Pay Employee';
+                            updates.inventory_item_id = null;
+                            updates.inventory_quantity = 0;
+                            const defaultEmp = employeeOptions[0] || 'User 1';
+                            updates.user = defaultEmp;
+                            updates.to_party = defaultEmp;
+                            if (!form.description || form.description === 'Owner Draw') {
+                              updates.description = `Pay ${defaultEmp}`;
+                            }
+                          } else if (val === 'Sales Revenue' || val === 'Income') {
+                            updates.transaction_type = 'sale';
+                            if (!form.department || form.department === 'Pay Employee') {
+                              updates.department = 'Auto-Allocated';
+                            }
+                          } else if ((val === 'Parts & Materials' || val === 'Inventory / COGS') && form.transaction_type !== 'sale') {
+                            if (form.department === 'Auto-Allocated') updates.department = 'Inventory & Parts';
                           }
-                        } else if (val === 'Sales Revenue' || val === 'Income') {
-                          updates.transaction_type = 'sale';
-                          if (!form.department || form.department === 'Pay Employee') {
-                            updates.department = 'Auto-Allocated';
+                          setForm({...form, ...updates});
+                        }}
+                        onAddOption={val => handleAddSettingOption('businessCategories', val)}
+                      />
+                    ) : (
+                      <CreatableDropdown
+                        label="Category"
+                        placeholder="Select or + add category"
+                        addPlaceholder="e.g. Coffee & Snacks, Pet Care"
+                        value={form.category || ''}
+                        options={allCategories}
+                        clearable={false}
+                        onChange={val => {
+                          const nextCat = val || 'Other';
+                          const updates = { category: nextCat };
+                          if (!editingId) {
+                            updates.necessity = getDefaultNecessityForCategory(nextCat, settings.categoryNecessityDefaults);
                           }
-                        } else if ((val === 'Parts & Materials' || val === 'Inventory / COGS') && form.transaction_type !== 'sale') {
-                          if (form.department === 'Auto-Allocated') updates.department = 'Inventory & Parts';
-                        }
-                        if (!isBusinessMode && !editingId) {
-                          updates.necessity = getDefaultNecessityForCategory(val, settings.categoryNecessityDefaults);
-                        }
-                        setForm({...form, ...updates});
-                      }} 
-                    />
+                          setForm({...form, ...updates});
+                        }}
+                        onAddOption={val => handleAddSettingOption('customCategories', val)}
+                      />
+                    )}
                   </Grid.Col>
                 )}
                 {isBusinessMode && (form.category === 'Pay Employee' || form.transaction_type === 'pay_employee') && (
@@ -7192,37 +7415,41 @@ export default function App() {
                       <>
                         <Grid.Col span={{ base: 6, md: 3 }}>
                           <CreatableDropdown
-                            label="Location / Channel"
-                            placeholder="Select or add channel"
-                            addPlaceholder="e.g. Facebook Marketplace, eBay"
+                            label="Channel"
+                            placeholder="Select or + add channel"
+                            addPlaceholder="e.g. eBay, Facebook Marketplace, Local Store"
                             value={form.location || ''}
-                            options={allBusinessLocations}
+                            options={allTransactionChannels}
                             onChange={val => setForm({ ...form, location: val })}
-                            onAddOption={val => handleAddSettingOption('businessLocations', val)}
+                            onAddOption={val => handleAddSettingOption('listingChannels', val)}
                           />
                         </Grid.Col>
-                        <Grid.Col span={{ base: 6, md: 3 }}>
-                          <NumberInput
-                            label="Business Miles Driven"
-                            placeholder="0.0"
-                            decimalScale={1}
-                            min={0}
-                            value={form.miles !== '' ? form.miles : ''}
-                            onChange={val => setForm({ ...form, miles: val })}
-                          />
-                        </Grid.Col>
+                        {settings.businessMilesEnabled && (
+                          <Grid.Col span={{ base: 6, md: 3 }}>
+                            <NumberInput
+                              label="Business Miles Driven"
+                              placeholder="0.0"
+                              decimalScale={1}
+                              min={0}
+                              value={form.miles !== '' ? form.miles : ''}
+                              onChange={val => setForm({ ...form, miles: val })}
+                            />
+                          </Grid.Col>
+                        )}
                       </>
                     )}
                     {form.transaction_type !== 'transfer' && (
                       <>
-                        <Grid.Col span={{ base: 6, md: 3 }}>
-                          <TextInput
-                            label="Invoice / Order Ref #"
-                            placeholder="e.g. INV-1042, PO-88"
-                            value={form.invoice_ref || ''}
-                            onChange={e => setForm({ ...form, invoice_ref: e.target.value })}
-                          />
-                        </Grid.Col>
+                        {settings.invoiceRefEnabled && (
+                          <Grid.Col span={{ base: 6, md: 3 }}>
+                            <TextInput
+                              label="Invoice / Order Ref #"
+                              placeholder="e.g. INV-1042, PO-88"
+                              value={form.invoice_ref || ''}
+                              onChange={e => setForm({ ...form, invoice_ref: e.target.value })}
+                            />
+                          </Grid.Col>
+                        )}
                         <Grid.Col span={{ base: 12, md: 6 }}>
                           <Group align="flex-end" gap="xs" wrap="nowrap">
                             <TextInput
@@ -7304,78 +7531,132 @@ export default function App() {
                     {!isSplitMode && form.transaction_type === 'expense' && (
                       <Grid.Col span={{ base: 12, md: 6 }}>
                         <Group align="flex-end" gap="xs" wrap="nowrap">
-                          <Select
-                            style={{ flex: 1 }}
-                            label="Link to Workshop Tool (Optional)"
-                            placeholder="Optional — link existing tool or create new"
-                            clearable
-                            searchable
-                            data={toolItemsList.map(t => ({
-                              value: String(t.id),
-                              label: `${settings.skuEnabled && t.sku ? `[${t.sku}] ` : ''}${t.name}`
-                            }))}
-                            renderOption={({ option, checked }) => {
-                              const tl = toolItemsMap[option.value];
-                              if (!tl) return option.label;
-                              return (
-                                <Group justify="space-between" align="center" gap="xs" wrap="nowrap" style={{ width: '100%' }}>
-                                  <Box style={{ minWidth: 0, flex: 1 }}>
-                                    <Group gap={6} wrap="nowrap">
-                                      <IconTool size="0.8rem" style={{ color: 'var(--mantine-color-teal-4)', flexShrink: 0 }} />
-                                      <Text size="sm" fw={checked ? 600 : 500} truncate>{tl.name}</Text>
+                          {settings.toolsTabEnabled && (
+                            <>
+                              <Select
+                                style={{ flex: 1 }}
+                                label="Link to Workshop Tool (Optional)"
+                                placeholder="Optional — link existing tool or create new"
+                                clearable
+                                searchable
+                                data={toolItemsList.map(t => ({
+                                  value: String(t.id),
+                                  label: `${settings.skuEnabled && t.sku ? `[${t.sku}] ` : ''}${t.name}`
+                                }))}
+                                renderOption={({ option, checked }) => {
+                                  const tl = toolItemsMap[option.value];
+                                  if (!tl) return option.label;
+                                  return (
+                                    <Group justify="space-between" align="center" gap="xs" wrap="nowrap" style={{ width: '100%' }}>
+                                      <Box style={{ minWidth: 0, flex: 1 }}>
+                                        <Group gap={6} wrap="nowrap">
+                                          <IconTool size="0.8rem" style={{ color: 'var(--mantine-color-teal-4)', flexShrink: 0 }} />
+                                          <Text size="sm" fw={checked ? 600 : 500} truncate>{tl.name}</Text>
+                                        </Group>
+                                        <Text size="xs" c="dimmed" truncate>
+                                          {[
+                                            tl.category || null,
+                                            tl.source_location || null,
+                                            Number(tl.cost_price || 0) > 0 ? `$${Number(tl.cost_price).toFixed(2)}` : null
+                                          ].filter(Boolean).join(' · ') || 'Workshop Tool'}
+                                        </Text>
+                                      </Box>
+                                      <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
+                                        <Badge size="xs" variant="light" color="teal">
+                                          {Number(tl.stock_quantity || 0)} owned
+                                        </Badge>
+                                        {checked && <IconCheck size="0.85rem" style={{ color: 'var(--app-accent)' }} />}
+                                      </Group>
                                     </Group>
-                                    <Text size="xs" c="dimmed" truncate>
-                                      {[
-                                        tl.category || null,
-                                        tl.source_location || null,
-                                        Number(tl.cost_price || 0) > 0 ? `$${Number(tl.cost_price).toFixed(2)}` : null
-                                      ].filter(Boolean).join(' · ') || 'Workshop Tool'}
-                                    </Text>
-                                  </Box>
-                                  <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
-                                    <Badge size="xs" variant="light" color="teal">
-                                      {Number(tl.stock_quantity || 0)} owned
-                                    </Badge>
-                                    {checked && <IconCheck size="0.85rem" style={{ color: 'var(--app-accent)' }} />}
-                                  </Group>
-                                </Group>
-                              );
-                            }}
-                            value={form.inventory_item_id && toolItemsMap[String(form.inventory_item_id)] ? String(form.inventory_item_id) : null}
-                            onChange={val => {
-                              const toolId = val ? Number(val) : null;
-                              const tl = toolId ? toolItemsMap[String(toolId)] : null;
-                              setForm({
-                                ...form,
-                                inventory_item_id: toolId,
-                                inventory_quantity: toolId ? 1 : 0,
-                                description: form.description || (tl ? tl.name : '')
-                              });
-                              if (toolId) setQuickToolOpen(false);
-                            }}
-                          />
+                                  );
+                                }}
+                                value={form.inventory_item_id && toolItemsMap[String(form.inventory_item_id)] ? String(form.inventory_item_id) : null}
+                                onChange={val => {
+                                  const toolId = val ? Number(val) : null;
+                                  const tl = toolId ? toolItemsMap[String(toolId)] : null;
+                                  setForm({
+                                    ...form,
+                                    inventory_item_id: toolId,
+                                    inventory_quantity: toolId ? 1 : 0,
+                                    description: form.description || (tl ? tl.name : '')
+                                  });
+                                  if (toolId) setQuickToolOpen(false);
+                                }}
+                              />
+                              <Button
+                                variant={quickToolOpen ? 'filled' : 'light'}
+                                color="teal"
+                                size="sm"
+                                leftSection={<IconTool size="0.9rem" />}
+                                onClick={() => {
+                                  if (!quickToolOpen) {
+                                    setQuickProductOpen(false);
+                                    setQuickToolForm({
+                                      name: form.description || '',
+                                      category: '',
+                                      cost_price: parseFloat(form.amount) > 0 ? parseFloat(form.amount) : '',
+                                      stock_quantity: 1,
+                                      source_location: '',
+                                      description: '',
+                                      sku: ''
+                                    });
+                                  }
+                                  setQuickToolOpen(o => !o);
+                                }}
+                              >
+                                New Tool
+                              </Button>
+                            </>
+                          )}
                           <Button
-                            variant={quickToolOpen ? 'filled' : 'light'}
-                            color="teal"
+                            variant={quickProductOpen ? 'filled' : 'light'}
+                            color="cyan"
                             size="sm"
-                            leftSection={<IconTool size="0.9rem" />}
+                            leftSection={<IconPlus size="0.9rem" />}
                             onClick={() => {
-                              if (!quickToolOpen) {
-                                setQuickToolForm({
+                              if (!quickProductOpen) {
+                                setQuickToolOpen(false);
+                                setQuickProductForm({
                                   name: form.description || '',
                                   category: '',
                                   cost_price: parseFloat(form.amount) > 0 ? parseFloat(form.amount) : '',
+                                  selling_price: '',
                                   stock_quantity: 1,
+                                  is_stock_item: false,
+                                  tested_status: 'Untested',
                                   source_location: '',
-                                  description: '',
+                                  listing_channel: 'Inventory',
                                   sku: ''
                                 });
                               }
-                              setQuickToolOpen(o => !o);
+                              setQuickProductOpen(o => !o);
                             }}
                           >
-                            New Tool
+                            New Product
                           </Button>
+                        </Group>
+                      </Grid.Col>
+                    )}
+                    {!isSplitMode && form.transaction_type === 'expense' && form.inventory_item_id && forSaleProductMap[String(form.inventory_item_id)] && (
+                      <Grid.Col span={12}>
+                        <Group gap="xs">
+                          <Badge
+                            color="cyan"
+                            variant="light"
+                            size="md"
+                            rightSection={
+                              <ActionIcon
+                                size="xs"
+                                variant="transparent"
+                                color="cyan"
+                                onClick={() => setForm({ ...form, inventory_item_id: null, inventory_quantity: 0 })}
+                              >
+                                <IconX size="0.7rem" />
+                              </ActionIcon>
+                            }
+                          >
+                            Linked Inventory Product: {forSaleProductMap[String(form.inventory_item_id)].name} (Qty: {forSaleProductMap[String(form.inventory_item_id)].stock_quantity || 1})
+                          </Badge>
                         </Group>
                       </Grid.Col>
                     )}
@@ -7404,6 +7685,7 @@ export default function App() {
                                 onChange={e => setQuickToolForm({ ...quickToolForm, name: e.target.value })}
                               />
                             </Grid.Col>
+                            {settings.inventoryCategoriesEnabled !== false && (
                             <Grid.Col span={{ base: 6, sm: 3 }}>
                               <CreatableDropdown
                                 size="xs"
@@ -7415,6 +7697,7 @@ export default function App() {
                                 onAddOption={val => handleAddSettingOption('toolCategories', val)}
                               />
                             </Grid.Col>
+                            )}
                             <Grid.Col span={{ base: 6, sm: 2 }}>
                               <NumberInput
                                 size="xs"
@@ -7435,17 +7718,20 @@ export default function App() {
                                 onChange={val => setQuickToolForm({ ...quickToolForm, stock_quantity: val })}
                               />
                             </Grid.Col>
+                            {settings.inventoryLocationsEnabled !== false && (
                             <Grid.Col span={{ base: 6, sm: 3 }}>
                               <CreatableDropdown
                                 size="xs"
-                                label="Location"
+                                label="Storage Location"
                                 placeholder="Type or + to add"
+                                addPlaceholder="e.g. Workbench, Garage"
                                 value={quickToolForm.source_location || ''}
                                 options={allToolLocations}
                                 onChange={val => setQuickToolForm({ ...quickToolForm, source_location: val })}
                                 onAddOption={val => handleAddSettingOption('toolLocations', val)}
                               />
                             </Grid.Col>
+                            )}
                             {settings.skuEnabled && (
                               <Grid.Col span={{ base: 6, sm: 2 }}>
                                 <TextInput
@@ -7568,19 +7854,20 @@ export default function App() {
                           size="sm"
                           leftSection={<IconPlus size="0.9rem" />}
                           onClick={() => {
-                            if (!quickProductOpen) {
-                              setQuickProductForm({
-                                name: form.description || '',
-                                category: 'Hardware & Electronics',
-                                cost_price: parseFloat(form.amount) > 0 ? parseFloat(form.amount) : '',
-                                selling_price: '',
-                                stock_quantity: form.transaction_type === 'restock' ? 0 : 1,
-                                is_stock_item: form.transaction_type === 'restock',
-                                tested_status: 'Untested',
-                                source_location: form.location || '',
-                                sku: ''
-                              });
-                            }
+                              if (!quickProductOpen) {
+                                setQuickProductForm({
+                                  name: form.description || '',
+                                  category: '',
+                                  cost_price: parseFloat(form.amount) > 0 ? parseFloat(form.amount) : '',
+                                  selling_price: '',
+                                  stock_quantity: form.transaction_type === 'restock' ? 0 : 1,
+                                  is_stock_item: form.transaction_type === 'restock',
+                                  tested_status: 'Untested',
+                                  source_location: '',
+                                  listing_channel: 'Inventory',
+                                  sku: ''
+                                });
+                              }
                             setQuickProductOpen(o => !o);
                           }}
                         >
@@ -7589,7 +7876,7 @@ export default function App() {
                       </Group>
                     </Grid.Col>
                     )}
-                    {!isSplitMode && (form.transaction_type === 'sale' || form.transaction_type === 'restock') && quickProductOpen && (
+                    {!isSplitMode && (form.transaction_type === 'sale' || form.transaction_type === 'restock' || form.transaction_type === 'expense') && quickProductOpen && (
                       <Grid.Col span={12}>
                         <Paper p="sm" withBorder style={{ backgroundColor: 'rgba(20, 184, 166, 0.05)', borderColor: 'var(--mantine-color-teal-8)' }}>
                           <Group justify="space-between" align="center" mb="xs">
@@ -7611,16 +7898,20 @@ export default function App() {
                                 onChange={e => setQuickProductForm({ ...quickProductForm, name: e.target.value })}
                               />
                             </Grid.Col>
+                            {settings.inventoryCategoriesEnabled !== false && (
                             <Grid.Col span={{ base: 6, sm: 3 }}>
-                              <Select
+                              <CreatableDropdown
                                 size="xs"
                                 label="Category"
-                                data={['Hardware & Electronics', 'Parts & Materials', 'Tools & Equipment', 'Accessories', 'Other']}
-                                value={quickProductForm.category}
+                                placeholder="Select or + add category"
+                                addPlaceholder="e.g. Hardware & Electronics, Parts"
+                                value={quickProductForm.category || ''}
+                                options={allInventoryCategories}
                                 onChange={val => setQuickProductForm({ ...quickProductForm, category: val || 'Hardware & Electronics' })}
-                                searchable
+                                onAddOption={val => handleAddSettingOption('inventoryCategories', val)}
                               />
                             </Grid.Col>
+                            )}
                             <Grid.Col span={{ base: 6, sm: 2 }}>
                               <NumberInput
                                 size="xs"
@@ -7653,6 +7944,7 @@ export default function App() {
                                 description={form.transaction_type === 'restock' ? '0 recommended (restock adds qty)' : undefined}
                               />
                             </Grid.Col>
+                            {settings.inventoryTestedStatusEnabled !== false && (
                             <Grid.Col span={{ base: 6, sm: 3 }}>
                               <Select
                                 size="xs"
@@ -7662,18 +7954,36 @@ export default function App() {
                                 onChange={val => setQuickProductForm({ ...quickProductForm, tested_status: val || 'Untested' })}
                               />
                             </Grid.Col>
+                            )}
+                            {settings.inventoryLocationsEnabled !== false && (
                             <Grid.Col span={{ base: 6, sm: 3 }}>
                               <CreatableDropdown
                                 size="xs"
-                                label="Location"
-                                placeholder="Select or add location"
-                                addPlaceholder="e.g. Main Shop, Shelf A, Garage"
+                                label="Physical Location"
+                                placeholder="Select or + add spot"
+                                addPlaceholder="e.g. Central Point, Shelf A, Garage"
                                 value={quickProductForm.source_location || ''}
                                 options={allSourceLocations}
                                 onChange={val => setQuickProductForm({ ...quickProductForm, source_location: val })}
                                 onAddOption={val => handleAddSettingOption('sourceLocations', val)}
                               />
                             </Grid.Col>
+                            )}
+                            {settings.inventoryListingChannelEnabled !== false && (
+                            <Grid.Col span={{ base: 6, sm: 3 }}>
+                              <CreatableDropdown
+                                size="xs"
+                                label="Listing Channel"
+                                placeholder="Select or + add channel"
+                                addPlaceholder="e.g. Inventory, eBay, Facebook"
+                                value={quickProductForm.listing_channel || 'Inventory'}
+                                options={allListingChannels}
+                                clearable={false}
+                                onChange={val => setQuickProductForm({ ...quickProductForm, listing_channel: val || 'Inventory' })}
+                                onAddOption={val => handleAddSettingOption('listingChannels', val)}
+                              />
+                            </Grid.Col>
+                            )}
                             {settings.skuEnabled && (
                               <Grid.Col span={{ base: 6, sm: 2 }}>
                                 <TextInput
@@ -7943,7 +8253,7 @@ export default function App() {
                               leftSection={<IconPlus size="0.8rem" />}
                               onClick={() => {
                                 const usedCats = new Set(splitItems.map(r => r.category));
-                                const nextCat = splitCats.find(c => !usedCats.has(c)) || splitCats[0] || 'Other';
+                                const nextCat = splitCats.find(c => !usedCats.has(c)) || splitCats[0] || (isBusinessMode ? '' : 'Other');
                                 const defaultPool = form.transaction_type === 'sale'
                                   ? 'Auto-Allocated'
                                   : (bizPoolsList[0]?.name || 'Operations & Tools');
@@ -7970,22 +8280,44 @@ export default function App() {
                             <Paper key={row.id} p="xs" radius="sm" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                               <Grid gutter="xs" align="flex-end">
                                 <Grid.Col span={{ base: 6, sm: isBusinessMode ? 3 : 4 }}>
-                                  <Select
-                                    size="xs"
-                                    label={idx === 0 ? 'Category' : undefined}
-                                    placeholder="Category"
-                                    data={splitCats}
-                                    value={row.category}
-                                    searchable
-                                    onChange={(val) => {
-                                      const nextCat = val || splitCats[0] || 'Other';
-                                      setSplitItems(prev => prev.map((it, i) => i === idx ? {
-                                        ...it,
-                                        category: nextCat,
-                                        necessity: isBusinessMode ? 3 : getDefaultNecessityForCategory(nextCat, settings.categoryNecessityDefaults)
-                                      } : it));
-                                    }}
-                                  />
+                                  {isBusinessMode ? (
+                                    <CreatableDropdown
+                                      size="xs"
+                                      label={idx === 0 ? 'Category' : undefined}
+                                      placeholder="Type or + to add"
+                                      addPlaceholder="e.g. Parts & Materials, Shipping"
+                                      value={row.category || ''}
+                                      options={splitCats}
+                                      onChange={(val) => {
+                                        const nextCat = val || '';
+                                        setSplitItems(prev => prev.map((it, i) => i === idx ? {
+                                          ...it,
+                                          category: nextCat,
+                                          necessity: 3
+                                        } : it));
+                                      }}
+                                      onAddOption={val => handleAddSettingOption('businessCategories', val)}
+                                    />
+                                  ) : (
+                                    <CreatableDropdown
+                                      size="xs"
+                                      label={idx === 0 ? 'Category' : undefined}
+                                      placeholder="Select or + add"
+                                      addPlaceholder="e.g. Groceries, Fun"
+                                      value={row.category || ''}
+                                      options={splitCats}
+                                      clearable={false}
+                                      onChange={(val) => {
+                                        const nextCat = val || splitCats[0] || 'Other';
+                                        setSplitItems(prev => prev.map((it, i) => i === idx ? {
+                                          ...it,
+                                          category: nextCat,
+                                          necessity: getDefaultNecessityForCategory(nextCat, settings.categoryNecessityDefaults)
+                                        } : it));
+                                      }}
+                                      onAddOption={val => handleAddSettingOption('customCategories', val)}
+                                    />
+                                  )}
                                 </Grid.Col>
                                 {isBusinessMode && (
                                   <Grid.Col span={{ base: 6, sm: 3 }}>
@@ -8183,8 +8515,8 @@ export default function App() {
                       p={{ base: 'sm', sm: 'md' }}
                       withBorder
                       style={{ ...cardStyle, cursor: 'pointer' }}
-                      onClick={() => setView('savings')}
-                      title="View Business Reserves & Savings"
+                      onClick={() => { setPoolsTab('reserves'); setView('pools'); }}
+                      title="View Budget Pools & Reserves"
                     >
                       <Group justify="space-between" align="center" wrap="wrap" gap={4}>
                         <Text size="xs" c="dimmed" fw={700}>AVAILABLE FUNDS</Text>
@@ -8314,7 +8646,7 @@ export default function App() {
                       p={{ base: 'sm', sm: 'md' }}
                       withBorder
                       style={{ ...cardStyle, cursor: 'pointer' }}
-                      onClick={() => setView('savings')}
+                      onClick={() => { setPoolsTab('reserves'); setView('pools'); }}
                     >
                       <Text size="xs" c="dimmed" fw={700}>BUSINESS RESERVES</Text>
                       <Text fz={{ base: '1.15rem', sm: '1.5rem', md: '1.8rem' }} fw={800} my={4} c="orange.4" style={{ wordBreak: 'break-word' }}>
@@ -8521,9 +8853,9 @@ export default function App() {
                         variant="subtle"
                         color="cyan"
                         leftSection={<IconChartPie size="0.85rem" />}
-                        onClick={() => setView('pools')}
+                        onClick={() => { setPoolsTab('pools'); setView('pools'); }}
                       >
-                        VIEW BUDGET POOLS & PIE CHART
+                        VIEW BUDGET POOLS &amp; RESERVES
                       </Button>
                     </Group>
                   </Group>
@@ -8554,7 +8886,7 @@ export default function App() {
                         variant="light" 
                         color="teal" 
                         style={{ cursor: 'pointer' }}
-                        onClick={() => setView('savings')}
+                        onClick={() => { setPoolsTab('reserves'); setView('pools'); }}
                       >
                         ${businessStats.operatingCash.toFixed(2)} AVAILABLE OPERATING CAPITAL
                       </Badge>
@@ -9001,7 +9333,8 @@ export default function App() {
 
           {/* VIEW: INVENTORY & TOOLS (BUSINESS MODE) */}
           {view === 'inventory' && (() => {
-            const isToolsTab = invTab === 'tools';
+            const showToolsTab = Boolean(settings.toolsTabEnabled);
+            const isToolsTab = showToolsTab && invTab === 'tools';
 
             const activeItemsForTab = products
               .filter(p => p.is_active !== false)
@@ -9032,19 +9365,24 @@ export default function App() {
             ];
 
             const tabChannelValues = Array.from(new Set(
-              activeItemsForTab.map(p => (p.listing_channel || 'Inventory').trim()).filter(Boolean)
+              activeItemsForTab.map(p => normalizeListingChannelLabel(p.listing_channel)).filter(Boolean)
             )).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
             const tabChannelOptions = [
-              { label: 'All Channels / States', value: 'all' },
-              ...tabChannelValues.map(v => ({ label: v, value: v }))
+              { label: 'All Listing Channels', value: 'all' },
+              ...tabChannelValues.map(v => ({ label: formatListingChannelDisplay(v), value: v }))
             ];
+
+            const showInvCategories = settings.inventoryCategoriesEnabled !== false;
+            const showInvLocations = Boolean(settings.inventoryLocationsEnabled);
+            const showInvChannels = Boolean(settings.inventoryListingChannelEnabled);
+            const showInvTested = Boolean(settings.inventoryTestedStatusEnabled);
 
             const invSortOptions = isToolsTab
               ? [
                   { label: 'Recently Added', value: 'newest' },
                   { label: 'Tool Name', value: 'name' },
-                  { label: 'Category', value: 'category' },
-                  { label: 'Location', value: 'location' },
+                  ...(showInvCategories ? [{ label: 'Category', value: 'category' }] : []),
+                  ...(showInvLocations ? [{ label: 'Storage Location', value: 'location' }] : []),
                   { label: 'Purchase Cost', value: 'cost' },
                   { label: 'Qty Owned', value: 'qty' },
                   ...(settings.skuEnabled ? [{ label: 'Asset Code', value: 'sku' }] : [])
@@ -9052,10 +9390,10 @@ export default function App() {
               : [
                   { label: 'Recently Added', value: 'newest' },
                   { label: 'Item Name', value: 'name' },
-                  { label: 'Category', value: 'category' },
-                  { label: 'State / Channel', value: 'channel' },
-                  { label: 'Tested Status', value: 'tested' },
-                  { label: 'Location', value: 'location' },
+                  ...(showInvCategories ? [{ label: 'Category', value: 'category' }] : []),
+                  ...(showInvChannels ? [{ label: 'Listing Channel', value: 'channel' }] : []),
+                  ...(showInvTested ? [{ label: 'Tested Status', value: 'tested' }] : []),
+                  ...(showInvLocations ? [{ label: 'Physical Location', value: 'location' }] : []),
                   { label: 'Unit Cost', value: 'cost' },
                   { label: 'Sale Price', value: 'price' },
                   { label: 'Unit Margin ($)', value: 'margin' },
@@ -9079,10 +9417,10 @@ export default function App() {
             };
 
             const activeFilterCount = [
-              invCategoryFilter !== 'all',
-              invLocationFilter !== 'all',
-              !isToolsTab && invChannelFilter !== 'all',
-              !isToolsTab && invStatusFilter !== 'all',
+              showInvCategories && invCategoryFilter !== 'all',
+              showInvLocations && invLocationFilter !== 'all',
+              !isToolsTab && showInvChannels && invChannelFilter !== 'all',
+              !isToolsTab && showInvTested && invStatusFilter !== 'all',
               invStockTypeFilter !== 'all',
               !isToolsTab && invLowStockOnly,
               !isToolsTab && invShowSold
@@ -9115,12 +9453,12 @@ export default function App() {
                 }
                 if (invStockTypeFilter === 'stock' && !isStock) return false;
                 if (invStockTypeFilter === 'oneoff' && isStock) return false;
-                if (invStatusFilter !== 'all') {
+                if (showInvTested && invStatusFilter !== 'all') {
                   const statusVal = (p.tested_status || 'Untested').toLowerCase();
                   if (statusVal !== invStatusFilter.toLowerCase()) return false;
                 }
-                if (invChannelFilter !== 'all') {
-                  const chVal = (p.listing_channel || 'Inventory').trim().toLowerCase();
+                if (showInvChannels && invChannelFilter !== 'all') {
+                  const chVal = normalizeListingChannelLabel(p.listing_channel).toLowerCase();
                   if (chVal !== invChannelFilter.toLowerCase()) return false;
                 }
               } else {
@@ -9128,7 +9466,7 @@ export default function App() {
                 if (invStockTypeFilter === 'out_of_stock' && qty > 0) return false;
               }
 
-              if (invCategoryFilter !== 'all') {
+              if (showInvCategories && invCategoryFilter !== 'all') {
                 const catVal = (p.category || '').trim();
                 if (invCategoryFilter === '__none__') {
                   if (catVal) return false;
@@ -9136,7 +9474,7 @@ export default function App() {
                   return false;
                 }
               }
-              if (invLocationFilter !== 'all') {
+              if (showInvLocations && invLocationFilter !== 'all') {
                 const locVal = (p.source_location || '').trim();
                 if (invLocationFilter === '__none__') {
                   if (locVal) return false;
@@ -9173,7 +9511,7 @@ export default function App() {
                       cmp = strCmp(a.category, b.category);
                       break;
                     case 'channel':
-                      cmp = strCmp(a.listing_channel || 'Inventory', b.listing_channel || 'Inventory');
+                      cmp = strCmp(normalizeListingChannelLabel(a.listing_channel), normalizeListingChannelLabel(b.listing_channel));
                       break;
                     case 'tested':
                       cmp = strCmp(a.tested_status || 'Untested', b.tested_status || 'Untested');
@@ -9240,103 +9578,221 @@ export default function App() {
             };
 
             const tableColCount = isToolsTab
-              ? (settings.skuEnabled ? 7 : 6)
-              : (settings.skuEnabled ? 10 : 9);
+              ? (4 + (settings.skuEnabled ? 1 : 0) + (showInvCategories ? 1 : 0) + (showInvLocations ? 1 : 0))
+              : (6 + (settings.skuEnabled ? 1 : 0) + (showInvChannels ? 1 : 0) + (showInvTested ? 1 : 0) + (showInvLocations ? 1 : 0));
+
+            const toggleInventoryField = (settingKey, checked) => {
+              const updated = { ...settings, [settingKey]: checked };
+              updateAndSyncSettings(updated);
+              if (!checked) {
+                if (settingKey === 'toolsTabEnabled') {
+                  setInvTab('inventory');
+                  setToolFormOpen(false);
+                }
+                if (settingKey === 'inventoryLocationsEnabled') {
+                  setInvLocationFilter('all');
+                  if (invSortBy === 'location') setInvSortBy('newest');
+                }
+                if (settingKey === 'inventoryListingChannelEnabled') {
+                  setInvChannelFilter('all');
+                  if (invSortBy === 'channel') setInvSortBy('newest');
+                }
+                if (settingKey === 'inventoryTestedStatusEnabled') {
+                  setInvStatusFilter('all');
+                  if (invSortBy === 'tested') setInvSortBy('newest');
+                }
+                if (settingKey === 'inventoryCategoriesEnabled') {
+                  setInvCategoryFilter('all');
+                  if (invSortBy === 'category') setInvSortBy('newest');
+                }
+                if (settingKey === 'skuEnabled' && invSortBy === 'sku') {
+                  setInvSortBy('newest');
+                }
+              }
+            };
 
             return (
             <Stack gap="lg">
               {/* Top Sub-Tab Switcher & Primary Action */}
               <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-                <SegmentedControl
-                  size="sm"
-                  radius="md"
-                  value={invTab}
-                  onChange={(nextTab) => {
-                    setInvTab(nextTab);
-                    setInvStatusFilter('all');
-                    setInvCategoryFilter('all');
-                    setInvLocationFilter('all');
-                    setInvChannelFilter('all');
-                    setInvStockTypeFilter('all');
-                    setInvLowStockOnly(false);
-                    if (nextTab === 'tools' && ['channel', 'tested', 'price', 'margin'].includes(invSortBy)) {
-                      setInvSortBy('newest');
-                      setInvSortDir('desc');
-                    }
-                    setEditingProduct(null);
-                    setEditingTool(null);
-                    setProductForm(getBlankProductForm());
-                    setToolForm(getBlankToolForm());
-                    setProductFormOpen(false);
-                    setToolFormOpen(false);
-                  }}
-                  data={[
-                    {
-                      value: 'inventory',
-                      label: (
-                        <Group gap={6} wrap="nowrap" justify="center">
-                          <IconPackage size="0.95rem" />
-                          <span>Inventory</span>
-                          <Badge size="xs" variant="light" color="cyan" radius="sm">
-                            {businessStats.activeProductsCount}
-                          </Badge>
-                        </Group>
-                      )
-                    },
-                    {
-                      value: 'tools',
-                      label: (
-                        <Group gap={6} wrap="nowrap" justify="center">
-                          <IconTool size="0.95rem" />
-                          <span>Tools &amp; Equipment</span>
-                          <Badge size="xs" variant="light" color="teal" radius="sm">
-                            {businessStats.toolsCount}
-                          </Badge>
-                        </Group>
-                      )
-                    }
-                  ]}
-                />
-                {isToolsTab ? (
-                  <Button
+                {showToolsTab ? (
+                  <SegmentedControl
                     size="sm"
                     radius="md"
-                    color={toolFormOpen && !editingTool ? 'gray' : 'teal'}
-                    variant={toolFormOpen && !editingTool ? 'light' : 'filled'}
-                    leftSection={toolFormOpen && !editingTool ? <IconX size="0.95rem" /> : <IconPlus size="0.95rem" />}
-                    onClick={() => {
-                      if (toolFormOpen && !editingTool) {
-                        setToolFormOpen(false);
-                      } else {
-                        setEditingTool(null);
-                        setToolForm(getBlankToolForm());
-                        setToolFormOpen(true);
+                    value={invTab}
+                    onChange={(nextTab) => {
+                      setInvTab(nextTab);
+                      setInvStatusFilter('all');
+                      setInvCategoryFilter('all');
+                      setInvLocationFilter('all');
+                      setInvChannelFilter('all');
+                      setInvStockTypeFilter('all');
+                      setInvLowStockOnly(false);
+                      if (nextTab === 'tools' && ['channel', 'tested', 'price', 'margin'].includes(invSortBy)) {
+                        setInvSortBy('newest');
+                        setInvSortDir('desc');
                       }
+                      setEditingProduct(null);
+                      setEditingTool(null);
+                      setProductForm(getBlankProductForm());
+                      setToolForm(getBlankToolForm());
+                      setProductFormOpen(false);
+                      setToolFormOpen(false);
                     }}
-                  >
-                    {toolFormOpen && !editingTool ? 'Close Form' : 'Add Tool'}
-                  </Button>
+                    data={[
+                      {
+                        value: 'inventory',
+                        label: (
+                          <Group gap={6} wrap="nowrap" justify="center">
+                            <IconPackage size="0.95rem" />
+                            <span>Inventory</span>
+                            <Badge size="xs" variant="light" color="cyan" radius="sm">
+                              {businessStats.activeProductsCount}
+                            </Badge>
+                          </Group>
+                        )
+                      },
+                      {
+                        value: 'tools',
+                        label: (
+                          <Group gap={6} wrap="nowrap" justify="center">
+                            <IconTool size="0.95rem" />
+                            <span>Tools &amp; Equipment</span>
+                            <Badge size="xs" variant="light" color="teal" radius="sm">
+                              {businessStats.toolsCount}
+                            </Badge>
+                          </Group>
+                        )
+                      }
+                    ]}
+                  />
                 ) : (
+                  <Group gap="xs" align="center">
+                    <ThemeIcon variant="light" color="cyan" size="md">
+                      <IconPackage size="1.1rem" />
+                    </ThemeIcon>
+                    <Title order={3}>Inventory</Title>
+                    <Badge size="sm" variant="light" color="cyan" radius="sm">
+                      {businessStats.activeProductsCount} {businessStats.activeProductsCount === 1 ? 'item' : 'items'}
+                    </Badge>
+                  </Group>
+                )}
+                <Group gap="xs" wrap="wrap">
                   <Button
                     size="sm"
                     radius="md"
-                    color={productFormOpen && !editingProduct ? 'gray' : (settings.accentColor || 'blueprint')}
-                    variant={productFormOpen && !editingProduct ? 'light' : 'filled'}
-                    leftSection={productFormOpen && !editingProduct ? <IconX size="0.95rem" /> : <IconPlus size="0.95rem" />}
-                    onClick={() => {
-                      if (productFormOpen && !editingProduct) {
-                        setProductFormOpen(false);
-                      } else {
-                        setEditingProduct(null);
-                        setProductForm(getBlankProductForm());
-                        setProductFormOpen(true);
-                      }
-                    }}
+                    variant={invFieldsOpen ? 'light' : 'default'}
+                    color={invFieldsOpen ? 'cyan' : 'gray'}
+                    leftSection={<IconAdjustments size="0.9rem" />}
+                    onClick={() => setInvFieldsOpen(o => !o)}
+                    title="Show or hide optional Inventory & Tools fields for your business workflow"
                   >
-                    {productFormOpen && !editingProduct ? 'Close Form' : 'Add Item'}
+                    Fields
                   </Button>
-                )}
+                  {isToolsTab ? (
+                    <Button
+                      size="sm"
+                      radius="md"
+                      color={toolFormOpen && !editingTool ? 'gray' : 'teal'}
+                      variant={toolFormOpen && !editingTool ? 'light' : 'filled'}
+                      leftSection={toolFormOpen && !editingTool ? <IconX size="0.95rem" /> : <IconPlus size="0.95rem" />}
+                      onClick={() => {
+                        if (toolFormOpen && !editingTool) {
+                          setToolFormOpen(false);
+                        } else {
+                          setEditingTool(null);
+                          setToolForm(getBlankToolForm());
+                          setToolFormOpen(true);
+                        }
+                      }}
+                    >
+                      {toolFormOpen && !editingTool ? 'Close Form' : 'Add Tool'}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      radius="md"
+                      color={productFormOpen && !editingProduct ? 'gray' : (settings.accentColor || 'blueprint')}
+                      variant={productFormOpen && !editingProduct ? 'light' : 'filled'}
+                      leftSection={productFormOpen && !editingProduct ? <IconX size="0.95rem" /> : <IconPlus size="0.95rem" />}
+                      onClick={() => {
+                        if (productFormOpen && !editingProduct) {
+                          setProductFormOpen(false);
+                        } else {
+                          setEditingProduct(null);
+                          setProductForm(getBlankProductForm());
+                          setProductFormOpen(true);
+                        }
+                      }}
+                    >
+                      {productFormOpen && !editingProduct ? 'Close Form' : 'Add Item'}
+                    </Button>
+                  )}
+                </Group>
               </Group>
+
+              {/* Customize Optional Inventory & Tools Fields Bar */}
+              <Collapse in={invFieldsOpen}>
+                <Paper p="sm" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border-strong)' }}>
+                  <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="xs">
+                    <div>
+                      <Text size="xs" fw={700} style={{ letterSpacing: '0.03em' }}>
+                        CUSTOMIZE INVENTORY &amp; TOOLS FIELDS
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        Turn off fields your business doesn&apos;t need (e.g. single-location shops can hide Locations). Existing data is always preserved.
+                      </Text>
+                    </div>
+                    <ActionIcon size="xs" variant="subtle" color="gray" onClick={() => setInvFieldsOpen(false)} aria-label="Close fields bar">
+                      <IconX size="0.85rem" />
+                    </ActionIcon>
+                  </Group>
+                  <Group gap="md" wrap="wrap">
+                    <Switch
+                      size="xs"
+                      color="teal"
+                      label="Physical / Storage Locations"
+                      checked={showInvLocations}
+                      onChange={e => toggleInventoryField('inventoryLocationsEnabled', e.currentTarget.checked)}
+                    />
+                    <Switch
+                      size="xs"
+                      color="grape"
+                      label="Listing Channels"
+                      checked={showInvChannels}
+                      onChange={e => toggleInventoryField('inventoryListingChannelEnabled', e.currentTarget.checked)}
+                    />
+                    <Switch
+                      size="xs"
+                      color="cyan"
+                      label="Tested / Condition Status"
+                      checked={showInvTested}
+                      onChange={e => toggleInventoryField('inventoryTestedStatusEnabled', e.currentTarget.checked)}
+                    />
+                    <Switch
+                      size="xs"
+                      color="blue"
+                      label="Categories"
+                      checked={showInvCategories}
+                      onChange={e => toggleInventoryField('inventoryCategoriesEnabled', e.currentTarget.checked)}
+                    />
+                    <Switch
+                      size="xs"
+                      color="indigo"
+                      label="SKU / Asset Codes"
+                      checked={Boolean(settings.skuEnabled)}
+                      onChange={e => toggleInventoryField('skuEnabled', e.currentTarget.checked)}
+                    />
+                    <Switch
+                      size="xs"
+                      color="teal"
+                      label="Tools & Equipment Tab"
+                      checked={showToolsTab}
+                      onChange={e => toggleInventoryField('toolsTabEnabled', e.currentTarget.checked)}
+                    />
+                  </Group>
+                </Paper>
+              </Collapse>
 
               {/* KPI Strip: For Sale vs Tools & Equipment */}
               {!isToolsTab ? (
@@ -9450,32 +9906,40 @@ export default function App() {
                         onChange={e => setProductForm({ ...productForm, name: e.target.value })}
                       />
                     </Grid.Col>
+                    {showInvCategories && (
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <CreatableDropdown
                         label="Category"
-                        placeholder="Select or add category"
+                        description="Catalog group for this product"
+                        placeholder="Select or + add category"
+                        addPlaceholder="e.g. Hardware & Electronics, Parts"
                         value={productForm.category}
                         options={allInventoryCategories}
                         onChange={val => setProductForm({ ...productForm, category: val })}
                         onAddOption={val => handleAddSettingOption('inventoryCategories', val)}
                       />
                     </Grid.Col>
+                    )}
+                    {showInvChannels && (
                     <Grid.Col span={{ base: 6, md: 3 }}>
-                      <Select
-                        label="Listing Channel / State"
-                        data={[
-                          { label: 'In Inventory (Unlisted)', value: 'Inventory' },
-                          { label: 'Facebook Marketplace', value: 'Facebook' },
-                          { label: 'eBay', value: 'eBay' },
-                          { label: 'Craigslist', value: 'Craigslist' }
-                        ]}
+                      <CreatableDropdown
+                        label="Listing Channel"
+                        description="Where it's listed for sale (or Inventory)"
+                        placeholder="Select or + add channel"
+                        addPlaceholder="e.g. eBay, Facebook Marketplace, Mercari"
                         value={productForm.listing_channel || 'Inventory'}
+                        options={allListingChannels}
+                        clearable={false}
                         onChange={val => setProductForm({ ...productForm, listing_channel: val || 'Inventory' })}
+                        onAddOption={val => handleAddSettingOption('listingChannels', val)}
                       />
                     </Grid.Col>
+                    )}
+                    {showInvTested && (
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <Select
                         label="Tested Status"
+                        description="Working condition of the item"
                         data={[
                           { label: 'Works (Verified)', value: 'Works' },
                           { label: 'Untested', value: 'Untested' },
@@ -9486,16 +9950,21 @@ export default function App() {
                         onChange={val => setProductForm({ ...productForm, tested_status: val || 'Untested' })}
                       />
                     </Grid.Col>
+                    )}
+                    {showInvLocations && (
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <CreatableDropdown
-                        label="Location"
-                        placeholder="Select or add location"
+                        label="Physical Location"
+                        description="Where the item is physically stored"
+                        placeholder="Select or + add location"
+                        addPlaceholder="e.g. Central Point, Helaman, Shelf A"
                         value={productForm.source_location || ''}
                         options={allSourceLocations}
                         onChange={val => setProductForm({ ...productForm, source_location: val })}
                         onAddOption={val => handleAddSettingOption('sourceLocations', val)}
                       />
                     </Grid.Col>
+                    )}
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <NumberInput
                         label="Unit Cost (COGS)"
@@ -9694,6 +10163,7 @@ export default function App() {
                         onChange={e => setToolForm({ ...toolForm, name: e.target.value })}
                       />
                     </Grid.Col>
+                    {showInvCategories && (
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <CreatableDropdown
                         label="Category"
@@ -9704,16 +10174,20 @@ export default function App() {
                         onAddOption={val => handleAddSettingOption('toolCategories', val)}
                       />
                     </Grid.Col>
+                    )}
+                    {showInvLocations && (
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <CreatableDropdown
-                        label="Location"
+                        label="Storage Location"
                         placeholder="Type or + to add"
+                        addPlaceholder="e.g. Workbench, Central Point, Garage"
                         value={toolForm.source_location || ''}
                         options={allToolLocations}
                         onChange={val => setToolForm({ ...toolForm, source_location: val })}
                         onAddOption={val => handleAddSettingOption('toolLocations', val)}
                       />
                     </Grid.Col>
+                    )}
                     <Grid.Col span={{ base: 6, md: 3 }}>
                       <NumberInput
                         label="Purchase Cost"
@@ -9910,6 +10384,7 @@ export default function App() {
                       style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}
                     >
                       <Grid gutter="xs" align="flex-end">
+                        {showInvCategories && (
                         <Grid.Col span={{ base: 6, sm: 4, md: 3 }}>
                           <Select
                             size="xs"
@@ -9920,27 +10395,33 @@ export default function App() {
                             searchable={tabCategoryOptions.length > 6}
                           />
                         </Grid.Col>
+                        )}
+                        {showInvLocations && (
                         <Grid.Col span={{ base: 6, sm: 4, md: 3 }}>
                           <Select
                             size="xs"
-                            label="Location"
+                            label={isToolsTab ? 'Storage Location' : 'Physical Location'}
                             value={invLocationFilter}
                             onChange={val => setInvLocationFilter(val || 'all')}
                             data={tabLocationOptions}
                             searchable={tabLocationOptions.length > 6}
                           />
                         </Grid.Col>
+                        )}
                         {!isToolsTab ? (
                           <>
+                            {showInvChannels && (
                             <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
                               <Select
                                 size="xs"
-                                label="State / Channel"
+                                label="Listing Channel"
                                 value={invChannelFilter}
                                 onChange={val => setInvChannelFilter(val || 'all')}
                                 data={tabChannelOptions}
                               />
                             </Grid.Col>
+                            )}
+                            {showInvTested && (
                             <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
                               <Select
                                 size="xs"
@@ -9956,6 +10437,7 @@ export default function App() {
                                 ]}
                               />
                             </Grid.Col>
+                            )}
                             <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
                               <Select
                                 size="xs"
@@ -10025,9 +10507,9 @@ export default function App() {
                         <Table.Tr>
                           {settings.skuEnabled && renderSortableTh('SKU', 'sku')}
                           {renderSortableTh('Item / Specs', 'name')}
-                          {renderSortableTh('State / Channel', 'channel')}
-                          {renderSortableTh('Tested', 'tested')}
-                          {renderSortableTh('Location', 'location')}
+                          {showInvChannels && renderSortableTh('Listing Channel', 'channel')}
+                          {showInvTested && renderSortableTh('Tested', 'tested')}
+                          {showInvLocations && renderSortableTh('Physical Location', 'location')}
                           {renderSortableTh('Unit Cost', 'cost', 'right')}
                           {renderSortableTh('Sale Price', 'price', 'right')}
                           {renderSortableTh('Stock Qty', 'qty', 'center')}
@@ -10038,8 +10520,8 @@ export default function App() {
                         <Table.Tr>
                           {settings.skuEnabled && renderSortableTh('Code', 'sku')}
                           {renderSortableTh('Tool / Notes', 'name')}
-                          {renderSortableTh('Category', 'category')}
-                          {renderSortableTh('Location', 'location')}
+                          {showInvCategories && renderSortableTh('Category', 'category')}
+                          {showInvLocations && renderSortableTh('Storage Location', 'location')}
                           {renderSortableTh('Purchase Cost', 'cost', 'right')}
                           {renderSortableTh('Qty', 'qty', 'center')}
                           <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
@@ -10095,6 +10577,7 @@ export default function App() {
                                 </Group>
                                 {p.description && <Text size="xs" c="dimmed">{p.description}</Text>}
                               </Table.Td>
+                              {showInvCategories && (
                               <Table.Td>
                                 {p.category ? (
                                   <Badge size="xs" variant="light" color="gray">
@@ -10104,9 +10587,12 @@ export default function App() {
                                   <Text size="xs" c="dimmed">—</Text>
                                 )}
                               </Table.Td>
+                              )}
+                              {showInvLocations && (
                               <Table.Td style={{ fontSize: '0.82rem', color: 'var(--app-text-dimmed)' }}>
                                 {p.source_location || '—'}
                               </Table.Td>
+                              )}
                               <Table.Td style={{ textAlign: 'right' }}>${cost.toFixed(2)}</Table.Td>
                               <Table.Td style={{ textAlign: 'center' }}>
                                 <Group gap={6} justify="center" wrap="nowrap">
@@ -10216,19 +10702,27 @@ export default function App() {
                               </Group>
                               {p.description && <Text size="xs" c="dimmed">{p.description}</Text>}
                             </Table.Td>
+                            {showInvChannels && (
                             <Table.Td>
-                              <Badge size="xs" variant="light" color={p.listing_channel?.toLowerCase().includes('facebook') ? 'blue' : (p.listing_channel?.toLowerCase().includes('ebay') ? 'grape' : 'gray')}>
-                                {p.listing_channel || 'Inventory'}
+                              <Badge size="xs" variant="light" color={getListingChannelBadgeColor(p.listing_channel)}>
+                                {normalizeListingChannelLabel(p.listing_channel) === 'Inventory'
+                                  ? 'Unlisted'
+                                  : normalizeListingChannelLabel(p.listing_channel)}
                               </Badge>
                             </Table.Td>
+                            )}
+                            {showInvTested && (
                             <Table.Td>
                               <Badge size="xs" variant="light" color={statusBadgeColor(p.tested_status, false)}>
                                 {p.tested_status || 'Untested'}
                               </Badge>
                             </Table.Td>
+                            )}
+                            {showInvLocations && (
                             <Table.Td style={{ fontSize: '0.82rem', color: 'var(--app-text-dimmed)' }}>
                               {p.source_location || '—'}
                             </Table.Td>
+                            )}
                             <Table.Td style={{ textAlign: 'right' }}>${cost.toFixed(2)}</Table.Td>
                             <Table.Td style={{ textAlign: 'right', fontWeight: 600 }}>${sell.toFixed(2)}</Table.Td>
                             <Table.Td style={{ textAlign: 'center' }}>
@@ -10299,14 +10793,14 @@ export default function App() {
                                       sku: p.sku || '',
                                       name: p.name || '',
                                       description: p.description || '',
-                                      category: p.category || 'Hardware & Electronics',
+                                      category: p.category || '',
                                       cost_price: p.cost_price ?? 0,
                                       selling_price: p.selling_price ?? 0,
                                       stock_quantity: p.stock_quantity ?? 0,
                                       reorder_threshold: p.reorder_threshold ?? 5,
                                       tested_status: p.tested_status || 'Untested',
                                       source_location: p.source_location || '',
-                                      listing_channel: p.listing_channel || 'Inventory',
+                                      listing_channel: normalizeListingChannelLabel(p.listing_channel),
                                       image_url: p.image_url || '',
                                       nextcloud_folder_path: p.nextcloud_folder_path || ''
                                     });
@@ -10390,6 +10884,15 @@ export default function App() {
             });
 
             const totalLiveBalance = livePools.reduce((sum, p) => sum + Math.max(0, p.balance || 0), 0);
+            const savingsPools = businessStats.savingsPools || [];
+            const totalReservesSaved = businessStats.totalReservesSaved || 0;
+            const operatingCash = businessStats.operatingCash || 0;
+            const netCashBalance = businessStats.netCashBalance || 0;
+            const savingsRate = businessStats.savingsRate || 0;
+            const salesTransactions = filteredTransactions.filter(t => isIncomeOrSale(t));
+            const reserveSharePct = netCashBalance > 0 ? Math.min(100, Math.max(0, (totalReservesSaved / netCashBalance) * 100)) : 0;
+            const operatingSharePct = Math.max(0, 100 - reserveSharePct);
+
             const poolChartData = livePools.map(p => ({
               name: p.name,
               percentage: Number(p.percentage) || 0,
@@ -10406,13 +10909,118 @@ export default function App() {
 
             return (
               <Stack gap="xl">
+                {/* Unified Sub-Tab Switcher: Budget Pools & Allocation | Reserves & Bank Checkpoints */}
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                  <SegmentedControl
+                    size="sm"
+                    radius="md"
+                    value={poolsTab}
+                    onChange={setPoolsTab}
+                    data={[
+                      {
+                        value: 'pools',
+                        label: (
+                          <Group gap={6} wrap="nowrap" justify="center">
+                            <IconChartPie size="0.95rem" />
+                            <span>Budget Pools</span>
+                            <Badge size="xs" variant="light" color={totalPercentage === 100 ? 'teal' : (totalPercentage > 100 ? 'red' : 'yellow')} radius="sm">
+                              {totalPercentage}%
+                            </Badge>
+                          </Group>
+                        )
+                      },
+                      {
+                        value: 'reserves',
+                        label: (
+                          <Group gap={6} wrap="nowrap" justify="center">
+                            <IconPigMoney size="0.95rem" />
+                            <span>Reserves &amp; Checkpoints</span>
+                            <Badge size="xs" variant="light" color="orange" radius="sm">
+                              ${totalReservesSaved.toFixed(0)}
+                            </Badge>
+                          </Group>
+                        )
+                      }
+                    ]}
+                  />
+                  {poolsTab === 'pools' ? (
+                    <Group gap="xs" wrap="wrap">
+                      <Button
+                        variant={showPoolSimulator ? 'filled' : 'light'}
+                        color="cyan"
+                        size="xs"
+                        onClick={() => setShowPoolSimulator(v => !v)}
+                      >
+                        {showPoolSimulator ? 'Hide What-If Calculator' : 'What-If Calculator'}
+                      </Button>
+                      <Button
+                        leftSection={<IconPlus size="0.9rem" />}
+                        color="teal"
+                        size="xs"
+                        onClick={() => {
+                          setEditingPoolIndex(null);
+                          setNewPoolForm({ name: '', percentage: 10, color: 'teal', type: 'budget', description: '' });
+                          setAddPoolModalOpened(true);
+                        }}
+                      >
+                        ADD BUDGET POOL
+                      </Button>
+                    </Group>
+                  ) : (
+                    <Group gap="xs" wrap="wrap">
+                      <Button
+                        variant="outline"
+                        color="teal"
+                        size="xs"
+                        leftSection={<IconPlus size="0.85rem" />}
+                        onClick={() => {
+                          setEditingId(null);
+                          setForm(prev => ({
+                            ...prev,
+                            transaction_type: 'sale',
+                            category: 'Income',
+                            department: 'Auto-Allocated',
+                            amount: '',
+                            description: ''
+                          }));
+                          if (!opened) toggleForm();
+                        }}
+                      >
+                        RECORD INCOME
+                      </Button>
+                      <Button
+                        color="orange"
+                        size="xs"
+                        leftSection={<IconPigMoney size="0.85rem" />}
+                        onClick={() => {
+                          setEditingId(null);
+                          const taxPool = savingsPools[0]?.name || 'Taxes & Reserves';
+                          setForm(prev => ({
+                            ...prev,
+                            transaction_type: 'expense',
+                            department: taxPool,
+                            category: taxPool,
+                            amount: '',
+                            description: 'Tax payment / reserve disbursement'
+                          }));
+                          if (!opened) toggleForm();
+                        }}
+                      >
+                        PAY TAXES / DISBURSE
+                      </Button>
+                    </Group>
+                  )}
+                </Group>
+
+                {poolsTab === 'pools' ? (
+                  <>
                 {/* Top Banner & Header */}
                 <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
                   <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
                     <Box>
                       <Group gap="xs" align="center" mb={4}>
                         <IconChartPie size="1.4rem" color="#14B8A6" />
-                        <Title order={3}>Department Budget Pools</Title>
+                        <Title order={3}>Budget Pools &amp; Reserves</Title>
                         <Badge size="sm" color={totalPercentage === 100 ? 'teal' : (totalPercentage > 100 ? 'red' : 'yellow')} variant="light">
                           {totalPercentage}% ALLOCATED
                         </Badge>
@@ -10433,24 +11041,39 @@ export default function App() {
                           { label: 'Cash Snapshot', value: 'snapshot' }
                         ]}
                       />
-                      <Button
-                        variant={showPoolSimulator ? 'filled' : 'light'}
-                        color="cyan"
-                        size="xs"
-                        onClick={() => setShowPoolSimulator(v => !v)}
-                      >
-                        {showPoolSimulator ? 'Hide What-If Calculator' : 'What-If Calculator'}
-                      </Button>
-                      <Button
-                        leftSection={<IconPlus size="0.9rem" />}
-                        color="teal"
-                        size="xs"
-                        onClick={() => setAddPoolModalOpened(true)}
-                      >
-                        ADD BUDGET POOL
-                      </Button>
                     </Group>
                   </Group>
+
+                  {/* Cash Partition Summary Strip */}
+                  <Paper p="xs" px="md" mt="md" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                      <Group gap="md" wrap="wrap">
+                        <Group gap={6}>
+                          <Text size="xs" c="dimmed">Net Cash:</Text>
+                          <Text size="xs" fw={700} ff="monospace" c="green.4">${netCashBalance.toFixed(2)}</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed">−</Text>
+                        <Group gap={6}>
+                          <Text size="xs" c="dimmed">Protected Reserves:</Text>
+                          <Text size="xs" fw={700} ff="monospace" c="orange.4">${totalReservesSaved.toFixed(2)}</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed">=</Text>
+                        <Group gap={6}>
+                          <Text size="xs" c="dimmed" fw={700}>Operating Cash:</Text>
+                          <Text size="xs" fw={800} ff="monospace" c="teal.4">${operatingCash.toFixed(2)}</Text>
+                        </Group>
+                      </Group>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color="orange"
+                        leftSection={<IconPigMoney size="0.8rem" />}
+                        onClick={() => setPoolsTab('reserves')}
+                      >
+                        Reserves &amp; Checkpoints →
+                      </Button>
+                    </Group>
+                  </Paper>
 
                   {/* Optional Collapsible What-If Income Calculator */}
                   {showPoolSimulator && (
@@ -10737,6 +11360,26 @@ export default function App() {
                                 <ActionIcon
                                   size="xs"
                                   variant="subtle"
+                                  color="blue"
+                                  onClick={() => {
+                                    setEditingPoolIndex(idx);
+                                    setNewPoolForm({
+                                      name: pool.name || '',
+                                      percentage: Number(pool.percentage) || 0,
+                                      color: pool.color || 'teal',
+                                      type: pool.isSavingsPool ? 'savings' : 'budget',
+                                      description: pool.description || ''
+                                    });
+                                    setAddPoolModalOpened(true);
+                                  }}
+                                  title="Edit pool name, type, color, or description"
+                                  aria-label={`Edit ${pool.name}`}
+                                >
+                                  <IconPencil size="0.8rem" />
+                                </ActionIcon>
+                                <ActionIcon
+                                  size="xs"
+                                  variant="subtle"
                                   color="red"
                                   disabled={livePools.length <= 1}
                                   onClick={() => {
@@ -10826,6 +11469,412 @@ export default function App() {
                     })}
                   </SimpleGrid>
                 </Box>
+                  </>
+                ) : (
+                  <>
+                {/* Reserves & Bank Checkpoints Sub-Tab */}
+                <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Box>
+                    <Group gap="xs" align="center" mb={4}>
+                      <IconPigMoney size="1.4rem" color="#F97316" />
+                      <Title order={3}>Protected Reserves &amp; Bank Checkpoints</Title>
+                      <Badge size="sm" color="orange" variant="light">
+                        ${totalReservesSaved.toFixed(2)} PROTECTED IN RESERVES
+                      </Badge>
+                    </Group>
+                    <Text size="sm" c="dimmed">
+                      Automated tax and cash reserve set-asides from your Savings Pools, plus optional physical bank balance checkpoints.
+                    </Text>
+                  </Box>
+
+                  {/* 4 KPI Metrics */}
+                  <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md" mt="lg">
+                    <Paper p="md" withBorder style={{ backgroundColor: 'rgba(249, 115, 22, 0.05)', borderColor: '#F97316' }}>
+                      <Text size="xs" fw={700} c="orange.4" style={{ letterSpacing: '0.04em' }}>
+                        PROTECTED RESERVES (SAVINGS)
+                      </Text>
+                      <Text size="xl" fw={800} c="orange.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        ${totalReservesSaved.toFixed(2)}
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        {settings.poolModel === 'snapshot'
+                          ? `${savingsRate}% of $${netCashBalance.toFixed(2)} cash balance`
+                          : 'Locked from income inflows minus disbursements'}
+                      </Text>
+                    </Paper>
+
+                    <Paper p="md" withBorder style={{ backgroundColor: 'rgba(45, 212, 191, 0.05)', borderColor: '#2DD4BF' }}>
+                      <Text size="xs" fw={700} c="teal.4" style={{ letterSpacing: '0.04em' }}>
+                        FREE OPERATING CASH
+                      </Text>
+                      <Text size="xl" fw={800} c="teal.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        ${operatingCash.toFixed(2)}
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        Unrestricted operating capital
+                      </Text>
+                    </Paper>
+
+                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                      <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
+                        NET CASH ON HAND
+                      </Text>
+                      <Text size="xl" fw={800} style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        ${netCashBalance.toFixed(2)}
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        Total business liquidity
+                      </Text>
+                    </Paper>
+
+                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                      <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
+                        AUTO-SAVINGS RATE
+                      </Text>
+                      <Text size="xl" fw={800} c="blue.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
+                        {savingsRate}%
+                      </Text>
+                      <Text size="11px" c="dimmed" mt={4}>
+                        Applied to future auto-split sales
+                      </Text>
+                    </Paper>
+                  </SimpleGrid>
+
+                  {/* Visual Allocation Split Bar */}
+                  <Paper p="sm" mt="md" withBorder style={{ backgroundColor: 'rgba(0,0,0,0.2)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" mb={6}>
+                      <Text size="xs" fw={700} style={{ letterSpacing: '0.04em' }}>
+                        CASH FLOW PARTITION: SAVINGS RESERVES VS. OPERATING CAPITAL
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        ${netCashBalance.toFixed(2)} Total Cash
+                      </Text>
+                    </Group>
+                    <Progress.Root size="lg" radius="xl">
+                      <Progress.Section value={reserveSharePct} color="orange">
+                        <Progress.Label>${totalReservesSaved.toFixed(0)} ({reserveSharePct.toFixed(0)}%)</Progress.Label>
+                      </Progress.Section>
+                      <Progress.Section value={operatingSharePct} color="teal">
+                        <Progress.Label>${operatingCash.toFixed(0)} ({operatingSharePct.toFixed(0)}%)</Progress.Label>
+                      </Progress.Section>
+                    </Progress.Root>
+                    <Group justify="space-between" mt={6}>
+                      <Group gap="xs">
+                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#F97316' }} />
+                        <Text size="11px" c="dimmed">Taxes &amp; Protected Reserves (${totalReservesSaved.toFixed(2)})</Text>
+                      </Group>
+                      <Group gap="xs">
+                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#2DD4BF' }} />
+                        <Text size="11px" c="dimmed">Free Operating Capital (${operatingCash.toFixed(2)})</Text>
+                      </Group>
+                    </Group>
+                  </Paper>
+                </Paper>
+
+                {/* Savings & Reserve Pools Cards */}
+                <Box>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Box>
+                      <Text size="sm" fw={700} style={{ letterSpacing: '0.04em' }}>
+                        ACTIVE SAVINGS &amp; TAX RESERVE POOLS
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        These pools automatically accumulate cash whenever income is booked, setting it aside from operating spend.
+                      </Text>
+                    </Box>
+                    <Button
+                      size="xs"
+                      variant="subtle"
+                      color="cyan"
+                      onClick={() => {
+                        setEditingPoolIndex(null);
+                        setNewPoolForm({ name: '', percentage: 10, color: 'orange', type: 'savings', description: '' });
+                        setAddPoolModalOpened(true);
+                      }}
+                      leftSection={<IconPlus size="0.8rem" />}
+                    >
+                      Add Reserve Pool
+                    </Button>
+                  </Group>
+
+                  <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+                    {savingsPools.map((pool) => (
+                      <Paper
+                        key={pool.name}
+                        p="md"
+                        withBorder
+                        style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: '#F97316' }}
+                      >
+                        <Group justify="space-between" align="flex-start" mb="sm">
+                          <Group gap="xs">
+                            <ThemeIcon size="md" color={pool.color || 'orange'} variant="light">
+                              <IconPigMoney size="1.2rem" />
+                            </ThemeIcon>
+                            <Box>
+                              <Text fw={700} size="sm">{pool.name}</Text>
+                              <Text size="xs" c="dimmed">{pool.description || 'Automated tax & emergency reserve'}</Text>
+                            </Box>
+                          </Group>
+                          <Badge size="xs" color="orange" variant="filled">
+                            {pool.percentage}% AUTO-SAVINGS
+                          </Badge>
+                        </Group>
+
+                        <Paper p="sm" my="xs" withBorder style={{ backgroundColor: 'rgba(249, 115, 22, 0.08)', borderColor: '#F97316' }}>
+                          <Text size="10px" fw={700} c="orange.4" style={{ letterSpacing: '0.04em' }}>
+                            CURRENT CASH IN RESERVE
+                          </Text>
+                          <Group justify="space-between" align="baseline">
+                            <Text size="xl" fw={800} c="orange.4" style={{ fontFamily: 'monospace' }}>
+                              ${pool.currentSaved.toFixed(2)}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              Locked from income inflows minus reserve disbursements
+                            </Text>
+                          </Group>
+                        </Paper>
+
+                        <Stack gap={6} my="xs">
+                          <Group justify="space-between">
+                            <Text size="xs" c="dimmed">Lifetime Inflow Allocation (from ${businessStats.revenue.toFixed(2)} Revenue):</Text>
+                            <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
+                          </Group>
+                          <Group justify="space-between">
+                            <Text size="xs" c="dimmed">Taxes / Disbursements Paid Out:</Text>
+                            <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.spent.toFixed(2)}</Text>
+                          </Group>
+                          <Group justify="space-between">
+                            <Text size="xs" c="dimmed">Net Protected Reserve Available:</Text>
+                            <Text size="xs" fw={700} c="orange.4" style={{ fontFamily: 'monospace' }}>
+                              ${pool.currentSaved.toFixed(2)}
+                            </Text>
+                          </Group>
+                        </Stack>
+
+                        <Group gap="xs" mt="md">
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color="orange"
+                            fullWidth
+                            leftSection={<IconPlus size="0.75rem" />}
+                            onClick={() => {
+                              setEditingId(null);
+                              setForm(prev => ({
+                                ...prev,
+                                transaction_type: 'expense',
+                                department: pool.name,
+                                category: pool.name,
+                                amount: '',
+                                description: `Tax payment / ${pool.name} withdrawal`
+                              }));
+                              if (!opened) toggleForm();
+                            }}
+                          >
+                            + Pay Taxes / Disburse From Reserve
+                          </Button>
+                        </Group>
+                      </Paper>
+                    ))}
+                    {savingsPools.length === 0 && (
+                      <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                        <Text size="sm" c="dimmed" style={{ textAlign: 'center' }}>
+                          No active savings pools configured. Click <strong>Add Reserve Pool</strong> above to designate a pool as a Savings Reserve.
+                        </Text>
+                      </Paper>
+                    )}
+                  </SimpleGrid>
+                </Box>
+
+                {/* Automated Reserve Inflow History */}
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Box>
+                      <Text fw={700} size="sm" style={{ letterSpacing: '0.04em' }}>
+                        AUTOMATED RESERVE INFLOW HISTORY
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        Every time sales income is booked, money automatically routes into your reserve pools.
+                      </Text>
+                    </Box>
+                    <Badge size="xs" variant="outline" color="orange">
+                      {salesTransactions.length} Income Events
+                    </Badge>
+                  </Group>
+
+                  <ScrollArea type="auto">
+                    <Table striped highlightOnHover>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>Date</Table.Th>
+                          <Table.Th>Customer / Description</Table.Th>
+                          <Table.Th>Channel</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Sale Amount</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Auto-Reserve ({savingsRate}%)</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Operating Cash</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {salesTransactions.map(t => {
+                          const amt = t.amount || 0;
+                          let reserveCut = 0;
+                          let usedSnapshot = false;
+                          if (t.pool_allocations) {
+                            try {
+                              const obj = typeof t.pool_allocations === 'string' ? JSON.parse(t.pool_allocations) : t.pool_allocations;
+                              if (obj && typeof obj === 'object') {
+                                usedSnapshot = true;
+                                savingsPools.forEach(sp => {
+                                  Object.entries(obj).forEach(([k, v]) => {
+                                    if (k.toLowerCase() === sp.name.toLowerCase()) {
+                                      reserveCut += Number(v) || 0;
+                                    }
+                                  });
+                                });
+                              }
+                            } catch (e) {}
+                          }
+                          if (!usedSnapshot) {
+                            const rawDept = (t.department || '').trim();
+                            if (!rawDept || rawDept === 'Auto-Allocated' || rawDept === 'Revenue (Auto-Allocated)') {
+                              reserveCut = (amt * savingsRate) / 100;
+                            } else {
+                              const isSav = savingsPools.some(sp => sp.name.toLowerCase() === rawDept.toLowerCase());
+                              reserveCut = isSav ? amt : 0;
+                            }
+                          }
+                          const operatingCut = Math.max(0, amt - reserveCut);
+                          if (reserveCut <= 0) return null;
+                          return (
+                            <Table.Tr key={t.id}>
+                              <Table.Td style={{ fontFamily: 'monospace', fontSize: '12px', whiteSpace: 'nowrap' }}>{formatDisplayDate(t.date)}</Table.Td>
+                              <Table.Td>
+                                <Text size="xs" fw={600}>{t.customer || t.description || 'Customer Sale'}</Text>
+                                {t.customer && t.description && t.customer !== t.description && (
+                                  <Text size="10px" c="dimmed">{t.description}</Text>
+                                )}
+                              </Table.Td>
+                              <Table.Td>
+                                <Badge size="xs" variant="subtle" color="cyan">{t.location || 'Direct'}</Badge>
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: '#10B981' }}>
+                                +${amt.toFixed(2)}
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: '#F97316' }}>
+                                +${reserveCut.toFixed(2)}
+                              </Table.Td>
+                              <Table.Td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#2DD4BF' }}>
+                                +${operatingCut.toFixed(2)}
+                              </Table.Td>
+                            </Table.Tr>
+                          );
+                        })}
+                        {salesTransactions.length === 0 && (
+                          <Table.Tr>
+                            <Table.Td colSpan={6} style={{ textAlign: 'center', color: '#777', padding: '16px' }}>
+                              No sales income transactions recorded yet.
+                            </Table.Td>
+                          </Table.Tr>
+                        )}
+                      </Table.Tbody>
+                    </Table>
+                  </ScrollArea>
+                </Paper>
+
+                {/* Business Bank Savings Accounts (Optional Physical Accounts) */}
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Title order={4} mb="md">Business Bank Savings Checkpoints</Title>
+                  <Grid>
+                    <Grid.Col span={{ base: 12, md: 4 }}>
+                      <NumberInput
+                        label="Account Balance Amount"
+                        prefix="$"
+                        value={savingForm.amount}
+                        onChange={val => setSavingForm({...savingForm, amount: val})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 6, md: 4 }}>
+                      <DateInput
+                        firstDayOfWeek={0}
+                        label="Update Date"
+                        value={savingForm.date}
+                        onChange={val => setSavingForm({...savingForm, date: parseLocalDate(val)})}
+                        dateParser={parseLocalDate}
+                        valueFormat="MMM Do YYYY"
+                        preserveTime={false}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 6, md: 4 }}>
+                      <Select
+                        label="Savings Account"
+                        data={savingsAccounts.map(acc => acc.name)}
+                        value={savingForm.account_name}
+                        onChange={val => setSavingForm({...savingForm, account_name: val})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={12}>
+                      <TextInput
+                        label="Notes / Checkpoint Info"
+                        placeholder="e.g. End of month bank balance checkpoint, tax escrow balance"
+                        value={savingForm.notes || ''}
+                        onChange={e => setSavingForm({...savingForm, notes: e.target.value})}
+                      />
+                    </Grid.Col>
+                    <Grid.Col span={12}>
+                      <Group justify="flex-end">
+                        <Button color="orange" onClick={handleSavingSubmit} loading={isSubmitting} disabled={isSubmitting}>
+                          RECORD BANK BALANCE
+                        </Button>
+                      </Group>
+                    </Grid.Col>
+                  </Grid>
+                </Paper>
+
+                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                  <Group justify="space-between" align="center" mb="md">
+                    <Title order={4}>Business Bank Savings Checkpoints History</Title>
+                    <Badge variant="light" color="orange">{savings.length} Checkpoint{savings.length === 1 ? '' : 's'}</Badge>
+                  </Group>
+                  <ScrollArea type="auto">
+                    <Table striped highlightOnHover>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>Date</Table.Th>
+                          <Table.Th>Account</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Balance</Table.Th>
+                          <Table.Th>Notes</Table.Th>
+                          <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {savings.map(s => (
+                          <Table.Tr key={s.id}>
+                            <Table.Td style={{ whiteSpace: 'nowrap' }}>{formatDisplayDate(s.date)}</Table.Td>
+                            <Table.Td fw={600}>{s.account_name}</Table.Td>
+                            <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#F97316' }}>
+                              ${Number(s.amount || 0).toFixed(2)}
+                            </Table.Td>
+                            <Table.Td size="xs" c="dimmed">{s.notes || '-'}</Table.Td>
+                            <Table.Td style={{ textAlign: 'right' }}>
+                              <ActionIcon variant="subtle" color="red" size="sm" onClick={() => handleDeleteSaving(s.id)}>
+                                <IconTrash size="1rem" />
+                              </ActionIcon>
+                            </Table.Td>
+                          </Table.Tr>
+                        ))}
+                        {savings.length === 0 && (
+                          <Table.Tr>
+                            <Table.Td colSpan={5} style={{ textAlign: 'center', color: '#777', padding: '16px' }}>
+                              No bank savings checkpoints recorded yet.
+                            </Table.Td>
+                          </Table.Tr>
+                        )}
+                      </Table.Tbody>
+                    </Table>
+                  </ScrollArea>
+                </Paper>
+                  </>
+                )}
 
                 {/* Confirm Delete Budget Pool Modal */}
                 <Modal
@@ -10875,11 +11924,14 @@ export default function App() {
                   </Stack>
                 </Modal>
 
-                {/* Add Dedicated Budget Pool Modal */}
+                {/* Add / Edit Dedicated Budget Pool Modal */}
                 <Modal
                   opened={addPoolModalOpened}
-                  onClose={() => setAddPoolModalOpened(false)}
-                  title={<Text fw={700} size="sm">Add Dedicated Budget Pool</Text>}
+                  onClose={() => {
+                    setAddPoolModalOpened(false);
+                    setEditingPoolIndex(null);
+                  }}
+                  title={<Text fw={700} size="sm">{editingPoolIndex !== null ? 'Edit Budget Pool' : 'Add Dedicated Budget Pool'}</Text>}
                   centered
                 >
                   <Stack gap="sm">
@@ -10895,7 +11947,7 @@ export default function App() {
                       description="Choose whether this pool acts as an operating spending budget or an automated cash reserve"
                       data={[
                         { value: 'budget', label: 'Budget Pool (Spending allowance for operational expenses, marketing, parts)' },
-                        { value: 'savings', label: 'Savings Pool (Cash automatically set aside and saved from income)' }
+                        { value: 'savings', label: 'Savings Reserve (Cash automatically set aside and protected from operating spend)' }
                       ]}
                       value={newPoolForm.type || 'budget'}
                       onChange={val => setNewPoolForm({ ...newPoolForm, type: val || 'budget' })}
@@ -10904,7 +11956,7 @@ export default function App() {
                       label="Allocation Percentage (%)"
                       description="Portion of future incoming income reserved for this pool"
                       required
-                      min={1}
+                      min={0}
                       max={100}
                       suffix="%"
                       value={newPoolForm.percentage}
@@ -10923,11 +11975,11 @@ export default function App() {
                       onChange={e => setNewPoolForm({ ...newPoolForm, description: e.target.value })}
                     />
                     <Group justify="flex-end" mt="md">
-                      <Button variant="default" onClick={() => setAddPoolModalOpened(false)}>
+                      <Button variant="default" onClick={() => { setAddPoolModalOpened(false); setEditingPoolIndex(null); }}>
                         Cancel
                       </Button>
-                      <Button color="teal" onClick={handleAddBudgetPool} disabled={!newPoolForm.name.trim()}>
-                        Add Budget Pool
+                      <Button color="teal" onClick={handleSaveBudgetPool} disabled={!newPoolForm.name.trim()}>
+                        {editingPoolIndex !== null ? 'Save Changes' : 'Add Budget Pool'}
                       </Button>
                     </Group>
                   </Stack>
@@ -12497,7 +13549,7 @@ export default function App() {
                       {editingGoal && (
                         <Button variant="default" onClick={() => {
                           setEditingGoal(null);
-                          setGoalForm({ categories: [allCategories[0] || 'Groceries'], amount: 100, period: 'month', user: selectedUser !== 'All' ? selectedUser : 'Shared', next_amount: '', effective_month: '' });
+                          setGoalForm({ categories: [allCategories[0] || (isBusinessMode ? '' : 'Groceries')].filter(Boolean), amount: 100, period: 'month', user: selectedUser !== 'All' ? selectedUser : 'Shared', next_amount: '', effective_month: '' });
                         }}>
                           Cancel
                         </Button>
@@ -12614,20 +13666,38 @@ export default function App() {
                     />
                   </Grid.Col>
                   <Grid.Col span={{ base: 6, md: 3 }}>
-                    <Select
-                      label="Category"
-                      data={allCategories}
-                      value={recurringForm.category}
-                      onChange={val => setRecurringForm({...recurringForm, category: val})}
-                    />
+                    {isBusinessMode ? (
+                      <CreatableDropdown
+                        label="Category"
+                        placeholder="Type or + to add"
+                        addPlaceholder="e.g. Software, Rent, Hosting"
+                        value={recurringForm.category || ''}
+                        options={allCategories}
+                        onChange={val => setRecurringForm({...recurringForm, category: val || ''})}
+                        onAddOption={val => handleAddSettingOption('businessCategories', val)}
+                      />
+                    ) : (
+                      <CreatableDropdown
+                        label="Category"
+                        placeholder="Select or + add"
+                        addPlaceholder="e.g. Subscription, Utilities"
+                        value={recurringForm.category || ''}
+                        options={allCategories}
+                        clearable={false}
+                        onChange={val => setRecurringForm({...recurringForm, category: val || 'Subscription'})}
+                        onAddOption={val => handleAddSettingOption('customCategories', val)}
+                      />
+                    )}
                   </Grid.Col>
                   <Grid.Col span={{ base: 6, md: 3 }}>
-                    <Select
+                    <CreatableDropdown
                       label="Payment Method"
-                      data={allMethods}
-                      value={recurringForm.method || allMethods[0] || 'Cash'}
-                      onChange={val => setRecurringForm({...recurringForm, method: val || allMethods[0] || 'Cash'})}
-                      searchable
+                      placeholder="Select or + add method"
+                      addPlaceholder={isBusinessMode ? 'e.g. Business Checking, Stripe' : 'e.g. Credit Card, Debit'}
+                      value={recurringForm.method || ''}
+                      options={allMethods}
+                      onChange={val => setRecurringForm({...recurringForm, method: val || ''})}
+                      onAddOption={val => handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val)}
                     />
                   </Grid.Col>
                   <Grid.Col span={{ base: 6, md: 3 }}>
@@ -13093,458 +14163,6 @@ export default function App() {
                 </Table>
               </ScrollArea>
             </Stack>
-            );
-          })()}
-
-          {/* VIEW: BUSINESS RESERVES & SAVINGS */}
-          {isBusinessMode && view === 'savings' && (() => {
-            const savingsPools = businessStats.savingsPools || [];
-            const totalReservesSaved = businessStats.totalReservesSaved || 0;
-            const operatingCash = businessStats.operatingCash || 0;
-            const netCashBalance = businessStats.netCashBalance || 0;
-            const savingsRate = businessStats.savingsRate || 0;
-
-            // Find sales transactions to show automatic reserve allocation history
-            const salesTransactions = filteredTransactions.filter(t => isIncomeOrSale(t));
-            const reserveSharePct = netCashBalance > 0 ? Math.min(100, Math.max(0, (totalReservesSaved / netCashBalance) * 100)) : 0;
-            const operatingSharePct = Math.max(0, 100 - reserveSharePct);
-
-            return (
-              <Stack gap="xl">
-                {/* Top Banner & Header */}
-                <Paper p="lg" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-                    <Box>
-                      <Group gap="xs" align="center" mb={4}>
-                        <IconPigMoney size="1.4rem" color="#F97316" />
-                        <Title order={3}>Business Reserves & Savings</Title>
-                        <Badge size="sm" color="orange" variant="light">
-                          ${totalReservesSaved.toFixed(2)} PROTECTED IN RESERVES
-                        </Badge>
-                      </Group>
-                      <Text size="sm" c="dimmed">
-                        Automated tax and cash reserve set-asides. Each time sales income is logged, your savings percentage locks that amount into protected reserves (e.g. Taxes &amp; Reserves), keeping it safe from operating spend unless you explicitly disburse or transfer it.
-                      </Text>
-                    </Box>
-                    <Group gap="xs">
-                      <Button
-                        variant="outline"
-                        color="teal"
-                        size="sm"
-                        leftSection={<IconPlus size="0.9rem" />}
-                        onClick={() => {
-                          setEditingId(null);
-                          setForm(prev => ({
-                            ...prev,
-                            transaction_type: 'sale',
-                            category: 'Income',
-                            department: 'Auto-Allocated',
-                            amount: '',
-                            description: ''
-                          }));
-                          if (!opened) toggleForm();
-                        }}
-                      >
-                        RECORD INCOME
-                      </Button>
-                      <Button
-                        color="orange"
-                        size="sm"
-                        leftSection={<IconPigMoney size="0.9rem" />}
-                        onClick={() => {
-                          setEditingId(null);
-                          const taxPool = savingsPools[0]?.name || 'Taxes & Reserves';
-                          setForm(prev => ({
-                            ...prev,
-                            transaction_type: 'expense',
-                            department: taxPool,
-                            category: taxPool,
-                            amount: '',
-                            description: 'Tax payment / reserve disbursement'
-                          }));
-                          if (!opened) toggleForm();
-                        }}
-                      >
-                        PAY TAXES / DISBURSE
-                      </Button>
-                    </Group>
-                  </Group>
-
-                  {/* 4 KPI Metrics */}
-                  <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="md" mt="lg">
-                    <Paper p="md" withBorder style={{ backgroundColor: 'rgba(249, 115, 22, 0.05)', borderColor: '#F97316' }}>
-                      <Text size="xs" fw={700} c="orange.4" style={{ letterSpacing: '0.04em' }}>
-                        PROTECTED RESERVES (SAVINGS)
-                      </Text>
-                      <Text size="xl" fw={800} c="orange.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
-                        ${totalReservesSaved.toFixed(2)}
-                      </Text>
-                      <Text size="11px" c="dimmed" mt={4}>
-                        {settings.poolModel === 'snapshot'
-                          ? `${savingsRate}% of $${netCashBalance.toFixed(2)} cash balance`
-                          : 'Locked from income inflows minus disbursements'}
-                      </Text>
-                    </Paper>
-
-                    <Paper p="md" withBorder style={{ backgroundColor: 'rgba(45, 212, 191, 0.05)', borderColor: '#2DD4BF' }}>
-                      <Text size="xs" fw={700} c="teal.4" style={{ letterSpacing: '0.04em' }}>
-                        FREE OPERATING CASH
-                      </Text>
-                      <Text size="xl" fw={800} c="teal.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
-                        ${operatingCash.toFixed(2)}
-                      </Text>
-                      <Text size="11px" c="dimmed" mt={4}>
-                        Unrestricted operating capital
-                      </Text>
-                    </Paper>
-
-                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                      <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
-                        NET CASH ON HAND
-                      </Text>
-                      <Text size="xl" fw={800} style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
-                        ${netCashBalance.toFixed(2)}
-                      </Text>
-                      <Text size="11px" c="dimmed" mt={4}>
-                        Total business liquidity
-                      </Text>
-                    </Paper>
-
-                    <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                      <Text size="xs" fw={700} c="dimmed" style={{ letterSpacing: '0.04em' }}>
-                        AUTO-SAVINGS RATE
-                      </Text>
-                      <Text size="xl" fw={800} c="blue.4" style={{ fontFamily: 'monospace', lineHeight: 1.2 }}>
-                        {savingsRate}%
-                      </Text>
-                      <Text size="11px" c="dimmed" mt={4}>
-                        Applied to future auto-split sales
-                      </Text>
-                    </Paper>
-                  </SimpleGrid>
-
-                  {/* Visual Allocation Split Bar */}
-                  <Paper p="sm" mt="md" withBorder style={{ backgroundColor: 'rgba(0,0,0,0.2)', borderColor: 'var(--app-border)' }}>
-                    <Group justify="space-between" mb={6}>
-                      <Text size="xs" fw={700} style={{ letterSpacing: '0.04em' }}>
-                        CASH FLOW PARTITION: SAVINGS RESERVES VS. OPERATING CAPITAL
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        ${netCashBalance.toFixed(2)} Total Cash
-                      </Text>
-                    </Group>
-                    <Progress.Root size="lg" radius="xl">
-                      <Progress.Section value={reserveSharePct} color="orange">
-                        <Progress.Label>${totalReservesSaved.toFixed(0)} ({reserveSharePct.toFixed(0)}%)</Progress.Label>
-                      </Progress.Section>
-                      <Progress.Section value={operatingSharePct} color="teal">
-                        <Progress.Label>${operatingCash.toFixed(0)} ({operatingSharePct.toFixed(0)}%)</Progress.Label>
-                      </Progress.Section>
-                    </Progress.Root>
-                    <Group justify="space-between" mt={6}>
-                      <Group gap="xs">
-                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#F97316' }} />
-                        <Text size="11px" c="dimmed">Taxes & Protected Reserves (${totalReservesSaved.toFixed(2)})</Text>
-                      </Group>
-                      <Group gap="xs">
-                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#2DD4BF' }} />
-                        <Text size="11px" c="dimmed">Free Operating Capital (${operatingCash.toFixed(2)})</Text>
-                      </Group>
-                    </Group>
-                  </Paper>
-                </Paper>
-
-                {/* Savings & Reserve Pools Cards */}
-                <Box>
-                  <Group justify="space-between" align="center" mb="md">
-                    <Box>
-                      <Text size="sm" fw={700} style={{ letterSpacing: '0.04em' }}>
-                        ACTIVE SAVINGS & TAX RESERVE POOLS
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        These pools automatically accumulate cash whenever income is booked, setting it aside from operating spend.
-                      </Text>
-                    </Box>
-                  </Group>
-
-                  <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-                    {savingsPools.map((pool) => (
-                      <Paper
-                        key={pool.name}
-                        p="md"
-                        withBorder
-                        style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: '#F97316' }}
-                      >
-                        <Group justify="space-between" align="flex-start" mb="sm">
-                          <Group gap="xs">
-                            <ThemeIcon size="md" color={pool.color || 'orange'} variant="light">
-                              <IconPigMoney size="1.2rem" />
-                            </ThemeIcon>
-                            <Box>
-                              <Text fw={700} size="sm">{pool.name}</Text>
-                              <Text size="xs" c="dimmed">{pool.description || 'Automated tax & emergency reserve'}</Text>
-                            </Box>
-                          </Group>
-                          <Badge size="xs" color="orange" variant="filled">
-                            {pool.percentage}% AUTO-SAVINGS
-                          </Badge>
-                        </Group>
-
-                        {/* Highlighted Current Saved Reserve */}
-                        <Paper p="sm" my="xs" withBorder style={{ backgroundColor: 'rgba(249, 115, 22, 0.08)', borderColor: '#F97316' }}>
-                          <Text size="10px" fw={700} c="orange.4" style={{ letterSpacing: '0.04em' }}>
-                            CURRENT CASH IN RESERVE
-                          </Text>
-                          <Group justify="space-between" align="baseline">
-                            <Text size="xl" fw={800} c="orange.4" style={{ fontFamily: 'monospace' }}>
-                              ${pool.currentSaved.toFixed(2)}
-                            </Text>
-                            <Text size="xs" c="dimmed">
-                              Locked from income inflows minus reserve disbursements
-                            </Text>
-                          </Group>
-                        </Paper>
-
-                        <Stack gap={6} my="xs">
-                          <Group justify="space-between">
-                            <Text size="xs" c="dimmed">Lifetime Inflow Allocation (from ${businessStats.revenue.toFixed(2)} Revenue):</Text>
-                            <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.allocated.toFixed(2)}</Text>
-                          </Group>
-                          <Group justify="space-between">
-                            <Text size="xs" c="dimmed">Taxes / Disbursements Paid Out:</Text>
-                            <Text size="xs" fw={600} style={{ fontFamily: 'monospace' }}>${pool.spent.toFixed(2)}</Text>
-                          </Group>
-                          <Group justify="space-between">
-                            <Text size="xs" c="dimmed">Net Protected Reserve Available:</Text>
-                            <Text size="xs" fw={700} c="orange.4" style={{ fontFamily: 'monospace' }}>
-                              ${pool.currentSaved.toFixed(2)}
-                            </Text>
-                          </Group>
-                        </Stack>
-
-                        <Group gap="xs" mt="md">
-                          <Button
-                            size="xs"
-                            variant="light"
-                            color="orange"
-                            fullWidth
-                            leftSection={<IconPlus size="0.75rem" />}
-                            onClick={() => {
-                              setEditingId(null);
-                              setForm(prev => ({
-                                ...prev,
-                                transaction_type: 'expense',
-                                department: pool.name,
-                                category: pool.name,
-                                amount: '',
-                                description: `Tax payment / ${pool.name} withdrawal`
-                              }));
-                              if (!opened) toggleForm();
-                            }}
-                          >
-                            + Pay Taxes / Disburse From Reserve
-                          </Button>
-                        </Group>
-                      </Paper>
-                    ))}
-                    {savingsPools.length === 0 && (
-                      <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                        <Text size="sm" c="dimmed" style={{ textAlign: 'center' }}>
-                          No active savings pools configured. Visit the Budget Pools tab to designate a pool as a Savings Reserve.
-                        </Text>
-                      </Paper>
-                    )}
-                  </SimpleGrid>
-                </Box>
-
-                {/* Automated Reserve Inflow History */}
-                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Group justify="space-between" align="center" mb="md">
-                    <Box>
-                      <Text fw={700} size="sm" style={{ letterSpacing: '0.04em' }}>
-                        AUTOMATED RESERVE INFLOW HISTORY
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        Every time sales income is booked, money automatically routes into your Taxes & Reserves pool.
-                      </Text>
-                    </Box>
-                    <Badge size="xs" variant="outline" color="orange">
-                      {salesTransactions.length} Income Events
-                    </Badge>
-                  </Group>
-
-                  <ScrollArea type="auto">
-                    <Table striped highlightOnHover>
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th>Date</Table.Th>
-                          <Table.Th>Customer / Description</Table.Th>
-                          <Table.Th>Channel</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Sale Amount</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Auto-Reserve ({savingsRate}%)</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Operating Cash</Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {salesTransactions.map(t => {
-                          const amt = t.amount || 0;
-                          let reserveCut = 0;
-                          let usedSnapshot = false;
-                          if (t.pool_allocations) {
-                            try {
-                              const obj = typeof t.pool_allocations === 'string' ? JSON.parse(t.pool_allocations) : t.pool_allocations;
-                              if (obj && typeof obj === 'object') {
-                                usedSnapshot = true;
-                                savingsPools.forEach(sp => {
-                                  Object.entries(obj).forEach(([k, v]) => {
-                                    if (k.toLowerCase() === sp.name.toLowerCase()) {
-                                      reserveCut += Number(v) || 0;
-                                    }
-                                  });
-                                });
-                              }
-                            } catch (e) {}
-                          }
-                          if (!usedSnapshot) {
-                            const rawDept = (t.department || '').trim();
-                            if (!rawDept || rawDept === 'Auto-Allocated' || rawDept === 'Revenue (Auto-Allocated)') {
-                              reserveCut = (amt * savingsRate) / 100;
-                            } else {
-                              const isSav = savingsPools.some(sp => sp.name.toLowerCase() === rawDept.toLowerCase());
-                              reserveCut = isSav ? amt : 0;
-                            }
-                          }
-                          const operatingCut = Math.max(0, amt - reserveCut);
-                          if (reserveCut <= 0) return null;
-                          return (
-                            <Table.Tr key={t.id}>
-                              <Table.Td style={{ fontFamily: 'monospace', fontSize: '12px', whiteSpace: 'nowrap' }}>{formatDisplayDate(t.date)}</Table.Td>
-                              <Table.Td>
-                                <Text size="xs" fw={600}>{t.customer || t.description || 'Customer Sale'}</Text>
-                                {t.customer && t.description && t.customer !== t.description && (
-                                  <Text size="10px" c="dimmed">{t.description}</Text>
-                                )}
-                              </Table.Td>
-                              <Table.Td>
-                                <Badge size="xs" variant="subtle" color="cyan">{t.location || 'Direct'}</Badge>
-                              </Table.Td>
-                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: '#10B981' }}>
-                                +${amt.toFixed(2)}
-                              </Table.Td>
-                              <Table.Td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: '#F97316' }}>
-                                +${reserveCut.toFixed(2)}
-                              </Table.Td>
-                              <Table.Td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#2DD4BF' }}>
-                                +${operatingCut.toFixed(2)}
-                              </Table.Td>
-                            </Table.Tr>
-                          );
-                        })}
-                        {salesTransactions.length === 0 && (
-                          <Table.Tr>
-                            <Table.Td colSpan={6} style={{ textAlign: 'center', color: '#777', padding: '16px' }}>
-                              No sales income transactions recorded yet.
-                            </Table.Td>
-                          </Table.Tr>
-                        )}
-                      </Table.Tbody>
-                    </Table>
-                  </ScrollArea>
-                </Paper>
-
-                {/* Business Bank Savings Accounts (Optional Physical Accounts) */}
-                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Title order={4} mb="md">Business Bank Savings Checkpoints</Title>
-                  <Grid>
-                    <Grid.Col span={{ base: 12, md: 4 }}>
-                      <NumberInput
-                        label="Account Balance Amount"
-                        prefix="$"
-                        value={savingForm.amount}
-                        onChange={val => setSavingForm({...savingForm, amount: val})}
-                      />
-                    </Grid.Col>
-                    <Grid.Col span={{ base: 6, md: 4 }}>
-                      <DateInput
-                        firstDayOfWeek={0}
-                        label="Update Date"
-                        value={savingForm.date}
-                        onChange={val => setSavingForm({...savingForm, date: parseLocalDate(val)})}
-                        dateParser={parseLocalDate}
-                        valueFormat="MMM Do YYYY"
-                        preserveTime={false}
-                      />
-                    </Grid.Col>
-                    <Grid.Col span={{ base: 6, md: 4 }}>
-                      <Select
-                        label="Savings Account"
-                        data={savingsAccounts.map(acc => acc.name)}
-                        value={savingForm.account_name}
-                        onChange={val => setSavingForm({...savingForm, account_name: val})}
-                      />
-                    </Grid.Col>
-                    <Grid.Col span={12}>
-                      <TextInput
-                        label="Notes / Checkpoint Info"
-                        placeholder="e.g. End of month bank balance checkpoint, tax escrow balance"
-                        value={savingForm.notes || ''}
-                        onChange={e => setSavingForm({...savingForm, notes: e.target.value})}
-                      />
-                    </Grid.Col>
-                    <Grid.Col span={12}>
-                      <Group justify="flex-end">
-                        <Button color="orange" onClick={handleSavingSubmit} loading={isSubmitting} disabled={isSubmitting}>
-                          RECORD BANK BALANCE
-                        </Button>
-                      </Group>
-                    </Grid.Col>
-                  </Grid>
-                </Paper>
-
-                <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                  <Group justify="space-between" align="center" mb="md">
-                    <Title order={4}>Business Bank Savings Checkpoints History</Title>
-                    <Badge variant="light" color="orange">{savings.length} Checkpoint{savings.length === 1 ? '' : 's'}</Badge>
-                  </Group>
-                  <ScrollArea type="auto">
-                    <Table striped highlightOnHover>
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th>Date</Table.Th>
-                          <Table.Th>Account</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Balance</Table.Th>
-                          <Table.Th>Notes</Table.Th>
-                          <Table.Th style={{ textAlign: 'right' }}>Actions</Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {savings.map(s => (
-                          <Table.Tr key={s.id}>
-                            <Table.Td style={{ whiteSpace: 'nowrap' }}>{formatDisplayDate(s.date)}</Table.Td>
-                            <Table.Td fw={600}>{s.account_name}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right', fontWeight: 700, color: '#F97316' }}>
-                              ${Number(s.amount || 0).toFixed(2)}
-                            </Table.Td>
-                            <Table.Td size="xs" c="dimmed">{s.notes || '-'}</Table.Td>
-                            <Table.Td style={{ textAlign: 'right' }}>
-                              <ActionIcon variant="subtle" color="red" size="sm" onClick={() => handleDeleteSaving(s.id)}>
-                                <IconTrash size="1rem" />
-                              </ActionIcon>
-                            </Table.Td>
-                          </Table.Tr>
-                        ))}
-                        {savings.length === 0 && (
-                          <Table.Tr>
-                            <Table.Td colSpan={5} style={{ textAlign: 'center', color: '#777', padding: '16px' }}>
-                              No bank savings checkpoints recorded yet.
-                            </Table.Td>
-                          </Table.Tr>
-                        )}
-                      </Table.Tbody>
-                    </Table>
-                  </ScrollArea>
-                </Paper>
-              </Stack>
             );
           })()}
 
@@ -14550,12 +15168,23 @@ export default function App() {
               </Paper>
 
               {/* Payment Methods Manager */}
+              {(() => {
+                const methodKey = isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods';
+                const savedMethods = (isBusinessMode ? (settings.businessPaymentMethods || []) : (settings.paymentMethods || []));
+                const savedMethodsLower = new Set(savedMethods.map(m => String(m).trim().toLowerCase()));
+                const ledgerOnlyMethods = allMethods.filter(m => !savedMethodsLower.has(String(m).trim().toLowerCase()));
+                return (
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                <Group gap="xs" mb="xs">
-                  <ThemeIcon variant="light" color="teal" size="sm">
-                    <IconCreditCard size="1rem" />
-                  </ThemeIcon>
-                  <Title order={4}>{isBusinessMode ? 'Business Funding & Payment Methods' : 'Payment Methods'}</Title>
+                <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="xs">
+                  <Group gap="xs">
+                    <ThemeIcon variant="light" color="teal" size="sm">
+                      <IconCreditCard size="1rem" />
+                    </ThemeIcon>
+                    <Title order={4}>{isBusinessMode ? 'Business Funding & Payment Methods' : 'Payment Methods'}</Title>
+                  </Group>
+                  <Badge size="xs" variant="light" color="teal">
+                    {allMethods.length} active
+                  </Badge>
                 </Group>
                 <Text size="xs" c="dimmed" mb="md">
                   {isBusinessMode 
@@ -14574,7 +15203,7 @@ export default function App() {
                         e.preventDefault();
                         const val = e.currentTarget.value.trim();
                         if (!val) return;
-                        handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val);
+                        handleAddSettingOption(methodKey, val);
                         e.currentTarget.value = '';
                       }
                     }}
@@ -14587,7 +15216,7 @@ export default function App() {
                       const input = document.getElementById('new-payment-method-input');
                       const val = input.value.trim();
                       if (!val) return;
-                      handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val);
+                      handleAddSettingOption(methodKey, val);
                       input.value = '';
                     }}
                   >
@@ -14595,52 +15224,101 @@ export default function App() {
                   </Button>
                 </Group>
 
-                {((isBusinessMode ? (settings.businessPaymentMethods || []) : (settings.paymentMethods || [])).length === 0) ? (
+                {allMethods.length === 0 ? (
                   <Text size="xs" c="dimmed">
                     No payment methods yet. Add your own above or click <strong>+</strong> inside the Payment Method field when logging a transaction.
                   </Text>
                 ) : (
-                  <Group gap="xs" wrap="wrap">
-                    {(isBusinessMode 
-                      ? (settings.businessPaymentMethods || [])
-                      : (settings.paymentMethods || [])
-                    ).map(m => (
-                      <Badge key={m} variant="outline" color="gray" size="md" rightSection={
-                        <ActionIcon 
-                          variant="transparent" 
-                          size="xs" 
-                          color="red"
-                          onClick={() => {
-                            if (isBusinessMode) {
-                              const currentMethods = settings.businessPaymentMethods || [];
-                              const updated = { ...settings, businessPaymentMethods: currentMethods.filter(x => x !== m) };
-                              setSettings(updated);
-                              syncSettingsToCloud(updated);
-                            } else {
-                              const currentMethods = settings.paymentMethods || [];
-                              const updated = { ...settings, paymentMethods: currentMethods.filter(x => x !== m) };
-                              setSettings(updated);
-                              syncSettingsToCloud(updated);
-                            }
-                          }}
-                        >
-                          <IconX size="0.75rem" />
-                        </ActionIcon>
-                      }>
-                        {m}
-                      </Badge>
-                    ))}
-                  </Group>
+                  <Stack gap="xs">
+                    {savedMethods.length > 0 && (
+                      <Group gap="xs" wrap="wrap">
+                        {savedMethods.map(m => (
+                          <Badge key={m} variant="outline" color="gray" size="md" rightSection={
+                            <ActionIcon 
+                              variant="transparent" 
+                              size="xs" 
+                              color="red"
+                              title={`Remove "${m}"`}
+                              onClick={() => handleRemoveSettingOption(methodKey, m)}
+                            >
+                              <IconX size="0.75rem" />
+                            </ActionIcon>
+                          }>
+                            {m}
+                          </Badge>
+                        ))}
+                      </Group>
+                    )}
+                    {ledgerOnlyMethods.length > 0 && (
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between" align="center" mb={6} wrap="wrap" gap="xs">
+                          <Text size="xs" c="dimmed">
+                            <strong>Detected in existing transactions</strong> (not yet pinned to your saved list):
+                          </Text>
+                          <Button
+                            size="compact-xs"
+                            variant="light"
+                            color="teal"
+                            leftSection={<IconPlus size="0.75rem" />}
+                            onClick={() => {
+                              const merged = Array.from(new Set([...savedMethods, ...ledgerOnlyMethods]));
+                              updateAndSyncSettings({ ...settings, [methodKey]: merged });
+                            }}
+                          >
+                            Save all to list
+                          </Button>
+                        </Group>
+                        <Group gap="xs" wrap="wrap">
+                          {ledgerOnlyMethods.map(m => (
+                            <Badge
+                              key={m}
+                              variant="light"
+                              color="teal"
+                              size="md"
+                              rightSection={
+                                <ActionIcon
+                                  variant="transparent"
+                                  size="xs"
+                                  color="teal"
+                                  title={`Pin "${m}" to your saved payment methods`}
+                                  onClick={() => handleAddSettingOption(methodKey, m)}
+                                >
+                                  <IconPlus size="0.75rem" />
+                                </ActionIcon>
+                              }
+                            >
+                              {m}
+                            </Badge>
+                          ))}
+                        </Group>
+                      </Paper>
+                    )}
+                  </Stack>
                 )}
               </Paper>
+                );
+              })()}
 
               {/* Spending Categories Manager */}
+              {(() => {
+                const catKey = isBusinessMode ? 'businessCategories' : 'customCategories';
+                const savedCats = isBusinessMode
+                  ? (settings.businessCategories || [])
+                  : (settings.customCategories || Object.keys(CATEGORY_COLORS));
+                const savedCatsLower = new Set(savedCats.map(c => String(c).trim().toLowerCase()));
+                const ledgerOnlyCats = allCategories.filter(c => !savedCatsLower.has(String(c).trim().toLowerCase()));
+                return (
               <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
-                <Group gap="xs" mb="xs">
-                  <ThemeIcon variant="light" color="orange" size="sm">
-                    <IconTarget size="1rem" />
-                  </ThemeIcon>
-                  <Title order={4}>{isBusinessMode ? 'Business Ledger Categories' : 'Personal Spending Categories'}</Title>
+                <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="xs">
+                  <Group gap="xs">
+                    <ThemeIcon variant="light" color="orange" size="sm">
+                      <IconTarget size="1rem" />
+                    </ThemeIcon>
+                    <Title order={4}>{isBusinessMode ? 'Business Ledger Categories' : 'Personal Spending Categories'}</Title>
+                  </Group>
+                  <Badge size="xs" variant="light" color="orange">
+                    {allCategories.length} active
+                  </Badge>
                 </Group>
                 <Text size="xs" c="dimmed" mb="md">
                   {isBusinessMode
@@ -14654,77 +15332,118 @@ export default function App() {
                     size="xs"
                     placeholder={isBusinessMode ? "e.g. Packaging, PCB Prototyping, Freight" : "e.g. Coffee & Snacks, Pet Care"}
                     style={{ flex: 1, maxWidth: 300 }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = e.currentTarget.value.trim();
+                        if (!val) return;
+                        handleAddSettingOption(catKey, val);
+                        e.currentTarget.value = '';
+                      }
+                    }}
                   />
                   <Button
                     size="xs"
                     color="orange"
+                    leftSection={<IconPlus size="0.85rem" />}
                     onClick={() => {
                       const input = document.getElementById('new-category-input');
                       const val = input.value.trim();
-                      if (isBusinessMode) {
-                        const currentCats = settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES;
-                        if (val && !currentCats.includes(val)) {
-                          const updated = { ...settings, businessCategories: [...currentCats, val] };
-                          setSettings(updated);
-                          syncSettingsToCloud(updated);
-                          input.value = '';
-                        }
-                      } else {
-                        const currentCats = settings.customCategories || Object.keys(CATEGORY_COLORS);
-                        if (val && !currentCats.includes(val)) {
-                          const updated = { ...settings, customCategories: [...currentCats, val] };
-                          setSettings(updated);
-                          syncSettingsToCloud(updated);
-                          input.value = '';
-                        }
-                      }
+                      if (!val) return;
+                      handleAddSettingOption(catKey, val);
+                      input.value = '';
                     }}
                   >
                     ADD CATEGORY
                   </Button>
                 </Group>
 
-                <Group gap="xs" wrap="wrap">
-                  {(isBusinessMode
-                    ? (settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES)
-                    : (settings.customCategories || Object.keys(CATEGORY_COLORS))
-                  ).map(c => (
-                    <Badge 
-                      key={c} 
-                      variant="outline" 
-                      color="gray" 
-                      size="md" 
-                      leftSection={
-                        <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: getCategoryColor(c), marginRight: 4 }} />
-                      }
-                      rightSection={
-                        <ActionIcon 
-                          variant="transparent" 
-                          size="xs" 
-                          color="red"
+                {allCategories.length === 0 ? (
+                  <Text size="xs" c="dimmed">
+                    No {isBusinessMode ? 'business ' : ''}categories yet. Add your own above or click <strong>+</strong> inside the Category field when logging a transaction.
+                  </Text>
+                ) : (
+                <Stack gap="xs">
+                  {savedCats.length > 0 && (
+                    <Group gap="xs" wrap="wrap">
+                      {savedCats.map(c => (
+                        <Badge 
+                          key={c} 
+                          variant="outline" 
+                          color="gray" 
+                          size="md" 
+                          leftSection={
+                            <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: getCategoryColor(c), marginRight: 4 }} />
+                          }
+                          rightSection={
+                            <ActionIcon 
+                              variant="transparent" 
+                              size="xs" 
+                              color="red"
+                              title={`Remove "${c}"`}
+                              onClick={() => handleRemoveSettingOption(catKey, c)}
+                            >
+                              <IconX size="0.75rem" />
+                            </ActionIcon>
+                          }
+                        >
+                          {c}
+                        </Badge>
+                      ))}
+                    </Group>
+                  )}
+                  {ledgerOnlyCats.length > 0 && (
+                    <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                      <Group justify="space-between" align="center" mb={6} wrap="wrap" gap="xs">
+                        <Text size="xs" c="dimmed">
+                          <strong>Detected in existing transactions</strong> (not yet pinned to your saved list):
+                        </Text>
+                        <Button
+                          size="compact-xs"
+                          variant="light"
+                          color="orange"
+                          leftSection={<IconPlus size="0.75rem" />}
                           onClick={() => {
-                            if (isBusinessMode) {
-                              const currentCats = settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES;
-                              const updated = { ...settings, businessCategories: currentCats.filter(x => x !== c) };
-                              setSettings(updated);
-                              syncSettingsToCloud(updated);
-                            } else {
-                              const currentCats = settings.customCategories || Object.keys(CATEGORY_COLORS);
-                              const updated = { ...settings, customCategories: currentCats.filter(x => x !== c) };
-                              setSettings(updated);
-                              syncSettingsToCloud(updated);
-                            }
+                            const merged = Array.from(new Set([...savedCats, ...ledgerOnlyCats]));
+                            updateAndSyncSettings({ ...settings, [catKey]: merged });
                           }}
                         >
-                          <IconX size="0.75rem" />
-                        </ActionIcon>
-                      }
-                    >
-                      {c}
-                    </Badge>
-                  ))}
-                </Group>
+                          Save all to list
+                        </Button>
+                      </Group>
+                      <Group gap="xs" wrap="wrap">
+                        {ledgerOnlyCats.map(c => (
+                          <Badge
+                            key={c}
+                            variant="light"
+                            color="orange"
+                            size="md"
+                            leftSection={
+                              <Box style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: getCategoryColor(c), marginRight: 4 }} />
+                            }
+                            rightSection={
+                              <ActionIcon
+                                variant="transparent"
+                                size="xs"
+                                color="orange"
+                                title={`Pin "${c}" to your saved categories`}
+                                onClick={() => handleAddSettingOption(catKey, c)}
+                              >
+                                <IconPlus size="0.75rem" />
+                              </ActionIcon>
+                            }
+                          >
+                            {c}
+                          </Badge>
+                        ))}
+                      </Group>
+                    </Paper>
+                  )}
+                </Stack>
+                )}
               </Paper>
+                );
+              })()}
 
               {/* Tags & Conditions (Auto-Fill Rules) - v2.5.5b Beta */}
               {isBetaActive && (() => {
@@ -14732,7 +15451,7 @@ export default function App() {
                 const savedTags = settings[tagSettingKey] || [];
                 const scopedConditions = (settings.tagConditions || []).filter(r => (r.scope || 'personal') === ledgerScope);
                 const categoryChoices = isBusinessMode
-                  ? (settings.businessCategories || DEFAULT_BUSINESS_CATEGORIES)
+                  ? allCategories
                   : (settings.customCategories || Object.keys(CATEGORY_COLORS));
 
                 const handleSaveCondition = () => {
@@ -14881,16 +15600,27 @@ export default function App() {
                         />
                       </Grid.Col>
                       <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
-                        <Select
-                          size="xs"
-                          label="Set Category"
-                          placeholder="Leave unchanged"
-                          clearable
-                          searchable
-                          data={categoryChoices}
-                          value={conditionForm.category || null}
-                          onChange={val => setConditionForm(prev => ({ ...prev, category: val || '' }))}
-                        />
+                        {isBusinessMode ? (
+                          <CreatableDropdown
+                            size="xs"
+                            label="Set Category"
+                            placeholder="Leave unchanged or + add"
+                            value={conditionForm.category || ''}
+                            options={categoryChoices}
+                            onChange={val => setConditionForm(prev => ({ ...prev, category: val || '' }))}
+                            onAddOption={val => handleAddSettingOption('businessCategories', val)}
+                          />
+                        ) : (
+                          <CreatableDropdown
+                            size="xs"
+                            label="Set Category"
+                            placeholder="Leave unchanged or + add"
+                            value={conditionForm.category || ''}
+                            options={categoryChoices}
+                            onChange={val => setConditionForm(prev => ({ ...prev, category: val || '' }))}
+                            onAddOption={val => handleAddSettingOption('customCategories', val)}
+                          />
+                        )}
                       </Grid.Col>
                       {!isBusinessMode ? (
                         <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
@@ -14924,14 +15654,14 @@ export default function App() {
                         </Grid.Col>
                       )}
                       <Grid.Col span={{ base: 6, sm: 4, md: 2 }}>
-                        <Select
+                        <CreatableDropdown
                           size="xs"
                           label="Set Method (Opt.)"
-                          placeholder="Unchanged"
-                          clearable
-                          data={allMethods}
-                          value={conditionForm.method || null}
+                          placeholder="Unchanged or + add"
+                          value={conditionForm.method || ''}
+                          options={allMethods}
                           onChange={val => setConditionForm(prev => ({ ...prev, method: val || '' }))}
+                          onAddOption={val => handleAddSettingOption(isBusinessMode ? 'businessPaymentMethods' : 'paymentMethods', val)}
                         />
                       </Grid.Col>
                       <Grid.Col span={{ base: 12, sm: 4, md: 2 }}>
@@ -15016,6 +15746,154 @@ export default function App() {
                 );
               })()}
 
+              {/* Business Dropdown Lists Manager (v2.6.0b) */}
+              {isBusinessMode && (() => {
+                const catalogListConfigs = {
+                  sourceLocations: {
+                    label: 'Physical Locations',
+                    color: 'teal',
+                    placeholder: 'e.g. Central Point, Helaman, Shelf A, Garage',
+                    description: 'Physical storage spots where your inventory items are kept.'
+                  },
+                  listingChannels: {
+                    label: 'Channels',
+                    color: 'grape',
+                    placeholder: 'e.g. eBay, Facebook Marketplace, Mercari, Local Store',
+                    description: 'Shared sales & purchase channels used across both Inventory Listing Channels and Business Transactions.'
+                  },
+                  inventoryCategories: {
+                    label: 'Product Categories',
+                    color: 'cyan',
+                    placeholder: 'e.g. Hardware & Electronics, Parts, Systems',
+                    description: 'Catalog categories used when adding or filtering inventory products.'
+                  },
+                  businessVendors: {
+                    label: 'Vendors',
+                    color: 'orange',
+                    placeholder: 'e.g. USPS, Amazon, Local Supplier',
+                    description: 'Payees and suppliers shown in the To (Vendor / Payee) dropdown when logging expenses.'
+                  },
+                  toolCategories: {
+                    label: 'Tool Categories',
+                    color: 'blue',
+                    placeholder: 'e.g. Hand Tools, Soldering, Test Equipment',
+                    description: 'Categories for your workshop tools & equipment.'
+                  },
+                  toolLocations: {
+                    label: 'Tool Locations',
+                    color: 'indigo',
+                    placeholder: 'e.g. Workbench, Tool Chest, Garage',
+                    description: 'Storage spots where your workshop tools are kept.'
+                  }
+                };
+                const activeCfg = catalogListConfigs[catalogListTab] || catalogListConfigs.sourceLocations;
+                const activeItems = Array.isArray(settings[catalogListTab])
+                  ? settings[catalogListTab]
+                  : (DEFAULT_SETTINGS_OBJ[catalogListTab] || []);
+                const addActiveCatalogOption = () => {
+                  const clean = catalogListInput.trim();
+                  if (!clean) return;
+                  handleAddSettingOption(catalogListTab, clean);
+                  setCatalogListInput('');
+                };
+                return (
+                  <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
+                    <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="xs">
+                      <Group gap="xs">
+                        <ThemeIcon variant="light" color={activeCfg.color} size="sm">
+                          <IconPackage size="1rem" />
+                        </ThemeIcon>
+                        <Title order={4}>Business Dropdown Lists</Title>
+                      </Group>
+                      <Badge size="xs" variant="light" color={activeCfg.color}>
+                        {activeItems.length} saved
+                      </Badge>
+                    </Group>
+                    <Text size="xs" c="dimmed" mb="sm">
+                      Manage the dropdown choices for your Inventory, Tools, Channels, and Vendors. You can also add new entries on the fly anywhere using the <strong>+</strong> button inside dropdowns.
+                    </Text>
+
+                    <SegmentedControl
+                      size="xs"
+                      fullWidth
+                      orientation={isMobileViewport ? 'vertical' : 'horizontal'}
+                      mb="sm"
+                      value={catalogListTab}
+                      onChange={val => {
+                        setCatalogListTab(val);
+                        setCatalogListInput('');
+                      }}
+                      data={[
+                        { label: 'Physical Locations', value: 'sourceLocations' },
+                        { label: 'Channels', value: 'listingChannels' },
+                        { label: 'Product Categories', value: 'inventoryCategories' },
+                        { label: 'Vendors', value: 'businessVendors' },
+                        { label: 'Tool Categories', value: 'toolCategories' },
+                        { label: 'Tool Locations', value: 'toolLocations' }
+                      ]}
+                    />
+
+                    <Text size="xs" c="dimmed" mb="xs">{activeCfg.description}</Text>
+
+                    <Group mb="sm">
+                      <TextInput
+                        size="xs"
+                        placeholder={activeCfg.placeholder}
+                        value={catalogListInput}
+                        onChange={e => setCatalogListInput(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addActiveCatalogOption();
+                          }
+                        }}
+                        style={{ flex: 1, maxWidth: 340 }}
+                      />
+                      <Button
+                        size="xs"
+                        color={activeCfg.color}
+                        leftSection={<IconPlus size="0.85rem" />}
+                        disabled={!catalogListInput.trim()}
+                        onClick={addActiveCatalogOption}
+                      >
+                        ADD OPTION
+                      </Button>
+                    </Group>
+
+                    {activeItems.length === 0 ? (
+                      <Text size="xs" c="dimmed">
+                        No saved {activeCfg.label.toLowerCase()} yet. Add one above or type a new value and click <strong>+</strong> inside the Inventory form.
+                      </Text>
+                    ) : (
+                      <Group gap="xs" wrap="wrap">
+                        {activeItems.map(item => (
+                          <Badge
+                            key={item}
+                            variant="outline"
+                            color={activeCfg.color}
+                            size="md"
+                            rightSection={
+                              <ActionIcon
+                                variant="transparent"
+                                size="xs"
+                                color="red"
+                                title={`Remove "${item}"`}
+                                aria-label={`Remove ${item}`}
+                                onClick={() => handleRemoveSettingOption(catalogListTab, item)}
+                              >
+                                <IconX size="0.75rem" />
+                              </ActionIcon>
+                            }
+                          >
+                            {item}
+                          </Badge>
+                        ))}
+                      </Group>
+                    )}
+                  </Paper>
+                );
+              })()}
+
               {/* Business Profile & Department Configuration (Only shown when in Business Mode) */}
               {isBusinessMode && (
                 <Paper p="md" withBorder style={{ backgroundColor: 'var(--app-bg-surface)', borderColor: 'var(--app-border)' }}>
@@ -15049,24 +15927,113 @@ export default function App() {
                   />
 
                   <Divider my="sm" color="var(--app-border-subtle)" />
-                  <Group justify="space-between" align="center" wrap="wrap">
-                    <div>
-                      <Text size="xs" fw={600}>Product SKU / Item Codes</Text>
-                      <Text size="xs" c="dimmed">
-                        Show SKU input fields and table columns across products and inventory. Turn off for simpler name-only tracking.
-                      </Text>
-                    </div>
-                    <Switch
-                      size="sm"
-                      color="cyan"
-                      checked={Boolean(settings.skuEnabled)}
-                      onChange={e => {
-                        const updated = { ...settings, skuEnabled: e.currentTarget.checked };
-                        setSettings(updated);
-                        syncSettingsToCloud(updated);
-                      }}
-                    />
-                  </Group>
+                  <Text size="xs" fw={700} c="dimmed" mb="xs" style={{ letterSpacing: '0.04em' }}>
+                    INVENTORY &amp; TOOLS OPTIONAL FIELDS
+                  </Text>
+                  <Text size="xs" c="dimmed" mb="sm">
+                    Keep your catalog simple for a single-location or small business, or turn on extra fields for multi-location and resale workflows. Turning a field off only hides it — your existing data stays safe.
+                  </Text>
+                  <Stack gap="sm">
+                    {[
+                      {
+                        key: 'inventoryLocationsEnabled',
+                        color: 'teal',
+                        label: 'Physical & Storage Locations',
+                        desc: 'Track where products and tools are stored (e.g. Central Point, Shelf A, Garage). Turn off if everything lives in one spot.',
+                        value: Boolean(settings.inventoryLocationsEnabled)
+                      },
+                      {
+                        key: 'inventoryListingChannelEnabled',
+                        color: 'grape',
+                        label: 'Listing Channels (eBay, Facebook, etc.)',
+                        desc: 'Track which marketplace or sales channel each product is listed on. Turn off for single-channel or in-shop businesses.',
+                        value: Boolean(settings.inventoryListingChannelEnabled)
+                      },
+                      {
+                        key: 'inventoryTestedStatusEnabled',
+                        color: 'cyan',
+                        label: 'Tested / Condition Status',
+                        desc: 'Track Works, Untested, Needs Repair, or For Parts status. Turn off if you sell new goods or standardized products.',
+                        value: Boolean(settings.inventoryTestedStatusEnabled)
+                      },
+                      {
+                        key: 'inventoryCategoriesEnabled',
+                        color: 'blue',
+                        label: 'Product & Tool Categories',
+                        desc: 'Group inventory products and tools into categories. Turn off for a simpler flat list.',
+                        value: settings.inventoryCategoriesEnabled !== false
+                      },
+                      {
+                        key: 'skuEnabled',
+                        color: 'indigo',
+                        label: 'Product SKU / Asset Codes',
+                        desc: 'Show SKU and tool asset code input fields and table columns across your catalog.',
+                        value: Boolean(settings.skuEnabled)
+                      },
+                      {
+                        key: 'toolsTabEnabled',
+                        color: 'teal',
+                        label: 'Tools & Equipment Tracking',
+                        desc: 'Enable the Tools & Equipment catalog sub-tab and expense tool linking. Turn off if your business doesn’t track workshop tools.',
+                        value: Boolean(settings.toolsTabEnabled)
+                      }
+                    ].map(item => (
+                      <Group key={item.key} justify="space-between" align="center" wrap="nowrap" gap="md">
+                        <div>
+                          <Text size="xs" fw={600}>{item.label}</Text>
+                          <Text size="xs" c="dimmed">{item.desc}</Text>
+                        </div>
+                        <Switch
+                          size="sm"
+                          color={item.color}
+                          checked={item.value}
+                          onChange={e => {
+                            const updated = { ...settings, [item.key]: e.currentTarget.checked };
+                            updateAndSyncSettings(updated);
+                          }}
+                        />
+                      </Group>
+                    ))}
+                  </Stack>
+
+                  <Divider my="sm" color="var(--app-border-subtle)" />
+                  <Text size="xs" fw={700} c="dimmed" mb="xs" style={{ letterSpacing: '0.04em' }}>
+                    TRANSACTION OPTIONAL FIELDS
+                  </Text>
+                  <Stack gap="sm">
+                    {[
+                      {
+                        key: 'businessMilesEnabled',
+                        color: 'cyan',
+                        label: 'Business Miles Driven',
+                        desc: 'Show the mileage input when logging business transactions for pickup/delivery IRS deduction tracking.',
+                        value: Boolean(settings.businessMilesEnabled)
+                      },
+                      {
+                        key: 'invoiceRefEnabled',
+                        color: 'blue',
+                        label: 'Invoice / Order Ref #',
+                        desc: 'Show the Invoice / PO / Order Reference field when logging business transactions.',
+                        value: Boolean(settings.invoiceRefEnabled)
+                      }
+                    ].map(item => (
+                      <Group key={item.key} justify="space-between" align="center" wrap="nowrap" gap="md">
+                        <div>
+                          <Text size="xs" fw={600}>{item.label}</Text>
+                          <Text size="xs" c="dimmed">{item.desc}</Text>
+                        </div>
+                        <Switch
+                          size="sm"
+                          color={item.color}
+                          checked={item.value}
+                          onChange={e => {
+                            const updated = { ...settings, [item.key]: e.currentTarget.checked };
+                            updateAndSyncSettings(updated);
+                          }}
+                        />
+                      </Group>
+                    ))}
+                  </Stack>
 
                   <Divider my="md" color="var(--app-border-subtle)" />
                   <Paper p="sm" withBorder style={{ backgroundColor: 'var(--app-bg-surface)' }}>
@@ -15076,10 +16043,10 @@ export default function App() {
                           <ThemeIcon variant="light" color="cyan" size="sm">
                             <IconChartPie size="1rem" />
                           </ThemeIcon>
-                          <Text size="sm" fw={700}>Dedicated Budget Pools (% Allocation)</Text>
+                          <Text size="sm" fw={700}>Budget Pools &amp; Reserves (% Allocation)</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2}>
-                          Dedicated budget pools have moved to their own top-level tab with an interactive pie chart, live income budget estimator, and pool editor.
+                          Budget pools, automated tax reserves, and bank savings checkpoints are unified in the Budget Pools &amp; Reserves tab.
                         </Text>
                       </div>
                       <Button
@@ -15087,9 +16054,9 @@ export default function App() {
                         variant="light"
                         color="cyan"
                         leftSection={<IconChartPie size="0.85rem" />}
-                        onClick={() => setView('pools')}
+                        onClick={() => { setPoolsTab('pools'); setView('pools'); }}
                       >
-                        OPEN BUDGET POOLS TAB
+                        OPEN BUDGET POOLS &amp; RESERVES
                       </Button>
                     </Group>
                   </Paper>
@@ -16164,8 +17131,26 @@ Completed Periods: Start = N months ago (1st of month), End = End of Previous Ca
                     <>
                       <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
                         <Group justify="space-between">
-                          <Text fw={700} size="xs">v2.5.6b</Text>
+                          <Text fw={700} size="xs">v2.6.0b</Text>
                           <Text size="xs" c="yellow.4" fw={700}>Current Beta</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Merged Business Mode&apos;s Department Budget Pools and Reserves &amp; Savings into one unified Budget Pools &amp; Reserves tab (with Budget Pools and Reserves &amp; Checkpoints sub-tabs plus inline Edit on every pool card), added modular Business toggles for Physical/Storage Locations, Listing Channels, Tested Status, Categories, SKU Codes, Tools &amp; Equipment, Business Miles, and Invoice Ref # (minimal defaults for brand-new businesses while preserving existing workspaces), made all Business dropdown lists blank-by-default with the &ldquo;+&rdquo; CreatableDropdown method across the entire app, unified Transaction Channels with Inventory Listing Channels, added a Business Settings → Business Dropdown Lists manager (including Vendors), and fixed Settings Payment Methods &amp; Categories to stay in sync with existing ledger transactions (excluding synthetic Internal transfer tags).
+                        </Text>
+                      </Paper>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.7b</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
+                          Removed default Business Mode categories (including preventing personal defaults like Groceries from carrying over into Business Mode), replaced Business Mode Category selectors with CreatableDropdown (+ add-on-the-fly) across Transaction logging, Split Breakdown, Recurring Expenses, and Tag Conditions while preserving existing user categories, and added a New Product quick-create option directly inside Business Expense transaction logging.
+                        </Text>
+                      </Paper>
+                      <Paper p="xs" withBorder style={{ backgroundColor: 'var(--app-bg-elevated)', borderColor: 'var(--app-border-subtle)' }}>
+                        <Group justify="space-between">
+                          <Text fw={700} size="xs">v2.5.6b</Text>
+                          <Text size="xs" c="dimmed">December 2026</Text>
                         </Group>
                         <Text size="xs" c="dimmed" mt={2} style={{ lineHeight: 1.5 }}>
                           Added the Paste CSV / Plain Text Import &amp; Live Preview Modal (strips markdown/chat noise, previews rows with checkboxes, flags duplicates, auto-applies Tag Conditions, strictly additive), a Continuous unpaginated Transactions Log, a Sidebar Category Filter with color dots and 1-click &ldquo;only&rdquo; / Clear toggles, friendly ordinal display dates (Dec 5th 2026) while keeping DB/API/CSV in YYYY-MM-DD, CSV normalization &amp; Tag Condition support on file uploads, and Averages/Trends/Income/Savings consistency fixes (moving Monthly Savings vs. Spending into Savings, adding Manual-mode Income vs. Spending &amp; Income Breakdown in Income &amp; Cashflow, and adding Business Bank Savings Checkpoints History in Business Savings).

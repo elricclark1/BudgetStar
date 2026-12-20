@@ -6,7 +6,8 @@ import io
 import uuid
 import zipfile
 import xml.etree.ElementTree as ET
-from fastapi import FastAPI, Depends, HTTPException, Query, Body, Form, status, File, UploadFile
+import hmac
+from fastapi import FastAPI, Depends, HTTPException, Query, Body, Form, status, File, UploadFile, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -294,7 +295,7 @@ def get_user_settings(
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.5.6b" if beta_eligible else "2.5.4",
+            "activeVersion": "2.6.0b" if beta_eligible else "2.5.4",
         }
     try:
         data = json.loads(setting.settings_json)
@@ -314,13 +315,13 @@ def get_user_settings(
         else:
             if "betaEnabled" not in data:
                 data["betaEnabled"] = True
-            data["activeVersion"] = "2.5.6b" if data["betaEnabled"] else "2.5.4"
+            data["activeVersion"] = "2.6.0b" if data["betaEnabled"] else "2.5.4"
         return data
     except Exception:
         return {
             "isBetaEligible": beta_eligible,
             "betaEnabled": beta_eligible,
-            "activeVersion": "2.5.6b" if beta_eligible else "2.5.4",
+            "activeVersion": "2.6.0b" if beta_eligible else "2.5.4",
         }
 
 @app.put("/settings/")
@@ -2069,37 +2070,38 @@ def subscribe_dispatches(req: schemas.DispatchSubscribeRequest):
     email = req.email.strip().lower()
     if not email or "@" not in email:
         raise HTTPException(status_code=400, detail="A valid email address is required.")
-    
-    auth_db_path = "/app/auth_data/users.db"
-    import os
-    import sqlite3
-    from datetime import datetime
+
+    import urllib.request
+    import urllib.error
+
+    api_url = os.getenv("SERPILAS_API_URL", "http://serpilas-account-api:3029").rstrip("/")
+    internal_secret = os.getenv("SERPILAS_INTERNAL_SECRET", "").strip()
+    if not internal_secret:
+        raise HTTPException(status_code=503, detail="Serpilas account service is not configured.")
+
+    payload = json.dumps({
+        "clerk_id": f"sub_{int(datetime.datetime.utcnow().timestamp())}",
+        "email": email,
+        "first_name": req.first_name,
+        "newsletter_opt_in": True,
+    }).encode("utf-8")
+
+    request = urllib.request.Request(
+        f"{api_url}/api/internal/users/mirror",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "X-Serpilas-Internal-Secret": internal_secret,
+        },
+        method="POST",
+    )
     try:
-        os.makedirs(os.path.dirname(auth_db_path), exist_ok=True)
-        conn = sqlite3.connect(auth_db_path)
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                clerk_id TEXT PRIMARY KEY,
-                email TEXT UNIQUE NOT NULL,
-                first_name TEXT,
-                newsletter_opt_in BOOLEAN DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-        """)
-        now = datetime.utcnow().isoformat()
-        clerk_id = f"sub_{int(datetime.utcnow().timestamp())}"
-        cursor.execute("""
-            INSERT INTO users (clerk_id, email, first_name, newsletter_opt_in, created_at, updated_at)
-            VALUES (?, ?, ?, 1, ?, ?)
-            ON CONFLICT(email) DO UPDATE SET
-                newsletter_opt_in = 1,
-                updated_at = excluded.updated_at;
-        """, (clerk_id, email, req.first_name, now, now))
-        conn.commit()
-        conn.close()
+        with urllib.request.urlopen(request, timeout=5) as resp:
+            if resp.status >= 400:
+                raise HTTPException(status_code=502, detail="Account registry rejected subscription.")
         return {"ok": True, "message": "Successfully subscribed to Serpilas Workshop Dispatches."}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to record subscription: {str(e)}")
 
@@ -2326,26 +2328,20 @@ def preview_nextcloud_file(
         },
     )
 
-@app.post("/nextcloud/backup")
-def backup_database_to_nextcloud(
-    user_id: Optional[str] = Depends(get_current_user_id),
-    db: Session = Depends(get_db),
-):
-    uid = _require_nextcloud_uid(user_id)
-    url, username, token, default_folder = _get_saved_nextcloud_creds(db, uid)
+def _serialize_export_row(obj):
+    d = {}
+    for col in obj.__table__.columns:
+        if col.name in ("user_id", "nextcloud_token"):
+            continue
+        val = getattr(obj, col.name)
+        if isinstance(val, (datetime.date, datetime.datetime)):
+            d[col.name] = val.isoformat()
+        else:
+            d[col.name] = val
+    return d
 
-    def _serialize_row(obj):
-        d = {}
-        for col in obj.__table__.columns:
-            if col.name in ("user_id", "nextcloud_token"):
-                continue
-            val = getattr(obj, col.name)
-            if isinstance(val, (datetime.date, datetime.datetime)):
-                d[col.name] = val.isoformat()
-            else:
-                d[col.name] = val
-        return d
 
+def _build_user_export_payload(db: Session, uid: str) -> dict:
     setting = db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).first()
     settings_dict = None
     if setting and setting.settings_json:
@@ -2356,26 +2352,92 @@ def backup_database_to_nextcloud(
         except Exception:
             settings_dict = None
 
-    txs = [_serialize_row(r) for r in db.query(models.Transaction).filter(models.Transaction.user_id == uid).all()]
-    prods = [_serialize_row(r) for r in db.query(models.Product).filter(models.Product.user_id == uid).all()]
-    goals = [_serialize_row(r) for r in db.query(models.Goal).filter(models.Goal.user_id == uid).all()]
-    recs = [_serialize_row(r) for r in db.query(models.Recurring).filter(models.Recurring.user_id == uid).all()]
-    assets = [_serialize_row(r) for r in db.query(models.Asset).filter(models.Asset.user_id == uid).all()]
-    savings = [_serialize_row(r) for r in db.query(models.Saving).filter(models.Saving.user_id == uid).all()]
-    sav_accts = [_serialize_row(r) for r in db.query(models.SavingsAccount).filter(models.SavingsAccount.user_id == uid).all()]
+    txs = [_serialize_export_row(r) for r in db.query(models.Transaction).filter(models.Transaction.user_id == uid).all()]
+    prods = [_serialize_export_row(r) for r in db.query(models.Product).filter(models.Product.user_id == uid).all()]
+    movements = [_serialize_export_row(r) for r in db.query(models.InventoryMovement).filter(models.InventoryMovement.user_id == uid).all()]
+    goals = [_serialize_export_row(r) for r in db.query(models.Goal).filter(models.Goal.user_id == uid).all()]
+    recs = [_serialize_export_row(r) for r in db.query(models.Recurring).filter(models.Recurring.user_id == uid).all()]
+    assets = [_serialize_export_row(r) for r in db.query(models.Asset).filter(models.Asset.user_id == uid).all()]
+    savings = [_serialize_export_row(r) for r in db.query(models.Saving).filter(models.Saving.user_id == uid).all()]
+    sav_accts = [_serialize_export_row(r) for r in db.query(models.SavingsAccount).filter(models.SavingsAccount.user_id == uid).all()]
 
-    backup_payload = {
+    return {
         "exported_at": datetime.datetime.utcnow().isoformat() + "Z",
         "app": "BudgetStar",
         "settings": settings_dict,
         "transactions": txs,
         "products": prods,
+        "inventory_movements": movements,
         "goals": goals,
         "recurrings": recs,
         "assets": assets,
         "savings": savings,
         "savings_accounts": sav_accts,
     }
+
+
+def _require_internal_serpilas_secret(request: Request):
+    expected = os.getenv("SERPILAS_INTERNAL_SECRET", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Internal service secret is not configured.")
+    provided = request.headers.get("X-Serpilas-Internal-Secret", "").strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=403, detail="Invalid internal service credentials.")
+
+
+@app.get("/internal/user-export")
+def internal_export_user_data(
+    request: Request,
+    clerk_id: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    _require_internal_serpilas_secret(request)
+    uid = (request.headers.get("X-Clerk-User-Id") or clerk_id or "").strip()
+    if not uid:
+        raise HTTPException(status_code=400, detail="Missing clerk_id")
+    return _build_user_export_payload(db, uid)
+
+
+@app.delete("/internal/user-data")
+def internal_delete_user_data(
+    request: Request,
+    clerk_id: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    _require_internal_serpilas_secret(request)
+    uid = (request.headers.get("X-Clerk-User-Id") or clerk_id or "").strip()
+    if not uid:
+        raise HTTPException(status_code=400, detail="Missing clerk_id")
+    deleted = {
+        "inventory_movements": db.query(models.InventoryMovement).filter(models.InventoryMovement.user_id == uid).delete(synchronize_session=False),
+        "transactions": db.query(models.Transaction).filter(models.Transaction.user_id == uid).delete(synchronize_session=False),
+        "products": db.query(models.Product).filter(models.Product.user_id == uid).delete(synchronize_session=False),
+        "goals": db.query(models.Goal).filter(models.Goal.user_id == uid).delete(synchronize_session=False),
+        "recurrings": db.query(models.Recurring).filter(models.Recurring.user_id == uid).delete(synchronize_session=False),
+        "assets": db.query(models.Asset).filter(models.Asset.user_id == uid).delete(synchronize_session=False),
+        "savings": db.query(models.Saving).filter(models.Saving.user_id == uid).delete(synchronize_session=False),
+        "savings_accounts": db.query(models.SavingsAccount).filter(models.SavingsAccount.user_id == uid).delete(synchronize_session=False),
+        "user_settings": db.query(models.UserSettings).filter(models.UserSettings.user_id == uid).delete(synchronize_session=False),
+    }
+    db.commit()
+    return {"ok": True, "app": "budgetstar", "clerk_id": uid, "deleted": deleted}
+
+
+@app.post("/nextcloud/backup")
+def backup_database_to_nextcloud(
+    user_id: Optional[str] = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    uid = _require_nextcloud_uid(user_id)
+    url, username, token, default_folder = _get_saved_nextcloud_creds(db, uid)
+
+    backup_payload = _build_user_export_payload(db, uid)
+    txs = backup_payload["transactions"]
+    prods = backup_payload["products"]
+    goals = backup_payload["goals"]
+    recs = backup_payload["recurrings"]
+    assets = backup_payload["assets"]
+    savings = backup_payload["savings"]
     backup_bytes = json.dumps(backup_payload, indent=2).encode("utf-8")
     ts = datetime.datetime.utcnow().strftime("%Y-%m-%d_%H%M%S")
     backup_folder = f"{default_folder.rstrip('/')}/Backups"

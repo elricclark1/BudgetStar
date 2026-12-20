@@ -5,10 +5,15 @@ services:
     environment:
       - DATABASE_URL=sqlite:///./data/budgetstar.db
       - CLERK_JWKS_URL=${CLERK_JWKS_URL}
+      - SERPILAS_API_URL=http://serpilas-account-api:3029
+      - SERPILAS_INTERNAL_SECRET=${SERPILAS_INTERNAL_SECRET}
     volumes:
       - budgetstar_data:/app/data
       - /home/susan/docker/serpilas-auth:/app/auth_data
       - /home/susan/inbox/susan:/app/inbox:ro
+    networks:
+      - default
+      - serpilas_net
     restart: unless-stopped
 
   frontend:
@@ -20,3 +25,7 @@ services:
 
 volumes:
   budgetstar_data:
+
+networks:
+  serpilas_net:
+    external: true

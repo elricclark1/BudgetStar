@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.6.0b] - 2026-12-20
+
+### Added
+- **Modular Business Feature & Field Toggles (Small ↔ Large Business Flexibility)**:
+  - Added per-workspace toggles for **Physical & Storage Locations**, **Listing Channels**, **Tested / Condition Status**, **Categories**, **SKU / Asset Codes**, **Tools & Equipment Tracking**, **Business Miles Driven**, and **Invoice / Order Ref #** — accessible via the live **Fields** bar on **Inventory** and inside **Settings → Categories, Accounts & People → Business Workspace Configuration**.
+  - Brand-new Business workspaces start clean and minimal (only **Categories** enabled by default; optional catalog & transaction fields toggled on as needed) while existing workspaces preserve their active fields and data.
+- **Universal "+" Method (`CreatableDropdown`) & Blank-by-Default Business Dropdowns**:
+  - Made all Business Mode dropdown presets blank-by-default (`sourceLocations`, `listingChannels`, `inventoryCategories`, `toolCategories`, `toolLocations`, `businessLocations`, `businessVendors`, `businessSources`, plus generic `My Business` default name) so every new business builds its own lists cleanly via **`+`** while preserving existing accounts' saved lists.
+  - Upgraded **Listing Channel** (Inventory Add/Edit & Quick-Create), **Quick-Create Product Category**, **Personal Mode Categories** (Log Transaction, Split Breakdown, Recurring Expenses, and Tag Conditions), and **Payment Methods** (Recurring Expenses & Tag Conditions) to `CreatableDropdown`, polished with a filled teal **`+`** button, case-insensitive deduplication, helper descriptions, and a subtle dropdown footer hint.
+- **Business Dropdown Lists Manager (Business Settings)**:
+  - Added a dedicated **Business Dropdown Lists** card inside **Settings → Categories, Accounts & People** with tabs for **Physical Locations**, **Channels**, **Product Categories**, **Vendors**, **Tool Categories**, and **Tool Locations** so users can add or prune saved options anytime.
+- **Inline Edit on Budget Pools**:
+  - Added an **Edit** button on each Budget Pool card inside **Budget Pools & Reserves** to rename, recolor, update descriptions, or switch pools between **Budget Pool** and **Savings Reserve** without deleting and recreating them.
+
+### Changed & Fixed
+- **Merged Business "Budget Pools" & "Reserves & Savings" Into One Unified Tab**:
+  - Combined **Department Budget Pools** and **Reserves & Savings** into a single **Budget Pools & Reserves** sidebar tab in Business Mode with sub-tabs for **Budget Pools** and **Reserves & Checkpoints**, while keeping Personal Mode's **Savings** tab untouched.
+- **Unified Transaction Channels with Inventory Listing Channels**:
+  - Renamed Transaction **Location / Channel** to **Channel** and unified its options with **Listing Channels** (one shared **`+`** list managed in Settings), while clearly separating it from **Physical Location** / **Storage Location**.
+  - Fixed **Transaction Quick-Create Product** (on Sales, Restocks, and Business Expenses) so it no longer copies a transaction's marketplace channel into the product's **Physical Location**, and added **Listing Channel** directly to Quick-Create.
+  - Normalized legacy listing channel values (`inventory`/`Inventory`, `Facebook`/`Facebook Marketplace`) across dropdowns, filters, and color-coded table badges.
+- **Fixed Payment Methods & Categories Sync in Settings**:
+  - Filtered the synthetic `Internal` transfer marker out of active payment methods (`allMethods`) while keeping internal transfers visible in the ledger.
+  - Updated **Settings → Business Funding & Payment Methods** (and Personal Payment Methods & Categories) to show methods/categories detected in existing transactions alongside saved ones, with 1-click **`+`** pinning and **Save all to list**.
+
+## [v2.5.7b] - 2026-12-15
+
+### Added
+- **Quick-Create Inventory Product on Business Expenses**: Added a **New Product** button next to **New Tool** when logging a Business Mode expense transaction, allowing users to create and link a new inventory product directly from the expense form (via **Create & Link** or automatically on **Log Transaction**).
+
+### Changed
+- **Business Mode Categories (`+` CreatableDropdown & No Defaults)**:
+  - Removed `DEFAULT_BUSINESS_CATEGORIES` so new Business Mode workspaces start with no pre-populated default categories, and prevented personal defaults like `Groceries` from carrying over when switching to Business Mode.
+  - Replaced Business Mode Category selectors with `CreatableDropdown` (`+` add-on-the-fly) across **Log Transaction**, **Split Breakdown**, **Recurring Expenses**, and **Tag Conditions**.
+  - Preserved all existing user categories stored in `settings.businessCategories` or present in existing business transactions (never deleted or overwritten).
+
 ## [v2.5.6b] - 2026-12-06
 
 ### Added

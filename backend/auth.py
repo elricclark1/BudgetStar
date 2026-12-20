@@ -315,7 +315,7 @@ def get_user_storage_footprint(db, user_id: str) -> int:
 
 
 def verify_storage_quota(db, user_id: str, incoming_bytes: int = 0):
-    """Rejects request if user's data + incoming payload exceeds the 1 GB storage quota."""
+    """Rejects request if user's data + incoming payload exceeds the shared 1 GB storage quota."""
     if not user_id or user_id == "default":
         return
     current_used = get_user_storage_footprint(db, user_id)
@@ -324,3 +324,28 @@ def verify_storage_quota(db, user_id: str, incoming_bytes: int = 0):
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"Storage quota exceeded. Free Serpilas accounts include 1 GB of cloud sync storage. Current: {current_used / (1024*1024):.2f} MB."
         )
+
+    internal_secret = os.getenv("SERPILAS_INTERNAL_SECRET", "").strip()
+    api_url = os.getenv("SERPILAS_API_URL", "").strip().rstrip("/")
+    if internal_secret and api_url and str(user_id).startswith("user_"):
+        try:
+            import json
+            import urllib.request
+            req = urllib.request.Request(
+                f"{api_url}/api/internal/quota/{user_id}?incoming_bytes={max(0, int(incoming_bytes or 0))}",
+                headers={"X-Serpilas-Internal-Secret": internal_secret},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    quota = data.get("quota") or {}
+                    if quota.get("allowed") is False:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail=f"Shared 1 GB Serpilas storage quota exceeded ({quota.get('formatted_used', '1.00 GB')} / {quota.get('formatted_total', '1.00 GB')})."
+                        )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
